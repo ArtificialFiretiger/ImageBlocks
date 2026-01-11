@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { User, Sparkles, Save, RotateCcw, Shield, MapPin, Palette, Briefcase, Loader2, Check, Shirt, Plus, X, Wand2 } from 'lucide-react';
+import { User, Sparkles, Save, RotateCcw, Shield, MapPin, Palette, Briefcase, Loader2, Check, Shirt, Plus, X, Wand2, Tv, Video, Clapperboard, Gamepad2, Camera } from 'lucide-react';
 import { generateCharacterDescription } from '../services/gemini';
 import { getCharacterSnippets, saveCharacterSnippet, deleteCharacterSnippet } from '../services/storage';
 import { BlockFormData, CharacterSubBlock } from '../types';
@@ -35,6 +35,17 @@ const DEFAULT_GENRES: Omit<CharacterSubBlock, 'id'>[] = [
   { type: 'genre', label: 'Samurai', text: 'Samurai' },
   { type: 'genre', label: 'Cosmic Horror', text: 'Cosmic Horror' },
   { type: 'genre', label: 'Solar Punk', text: 'Solar Punk' },
+];
+
+// ==========================================
+// DEFAULT VISUAL STYLES
+// ==========================================
+const DEFAULT_STYLES = [
+  { label: 'Cinematic', icon: <Clapperboard size={14} />, text: 'cinematic film still, 35mm lens, shallow depth of field, dramatic lighting, high production value, professional color grading' },
+  { label: 'Animation', icon: <Video size={14} />, text: 'high-quality 3d animation, pixar style, vibrant colors, expressive character features, soft global illumination, clean textures' },
+  { label: 'TV', icon: <Tv size={14} />, text: 'high-definition television broadcast style, multi-cam setup, natural studio lighting, 16:9 aspect ratio look, clear details' },
+  { label: 'Documentary', icon: <Camera size={14} />, text: 'verite documentary photography, handheld camera feel, natural lighting, raw and authentic, candid moment, grainy texture' },
+  { label: 'Videogame', icon: <Gamepad2 size={14} />, text: 'unreal engine 5 render, high fidelity game asset, ray-traced shadows, 4k textures, intricate character mesh, immersive environment' },
 ];
 
 // ==========================================
@@ -144,12 +155,78 @@ const GENRE_MAP: Record<string, { roles: string[], envs: string[], props: string
 };
 
 // ==========================================
-// FALLBACK / GENERAL DATA (20 ITEMS EACH)
+// IMPROVED PHYSICAL TRAITS (47 MODULAR ITEMS)
 // ==========================================
+const DEFAULT_TRAITS: Omit<CharacterSubBlock, 'id'>[] = [
+  // --- ETHNICITY (10) ---
+  { type: 'traits', label: 'East Asian', text: 'of East Asian descent' },
+  { type: 'traits', label: 'South Asian', text: 'of South Asian descent' },
+  { type: 'traits', label: 'Caucasian', text: 'of Caucasian / Northern European descent' },
+  { type: 'traits', label: 'African', text: 'of African / Black descent' },
+  { type: 'traits', label: 'Middle Eastern', text: 'of Middle Eastern descent' },
+  { type: 'traits', label: 'Hispanic', text: 'of Hispanic / Latino descent' },
+  { type: 'traits', label: 'Indigenous', text: 'of Indigenous / Native American descent' },
+  { type: 'traits', label: 'Pacific Islander', text: 'of Pacific Islander descent' },
+  { type: 'traits', label: 'SE Asian', text: 'of Southeast Asian descent' },
+  { type: 'traits', label: 'Mixed-race', text: 'of mixed-race / multiracial background' },
+
+  // --- AGE RANGES (5) ---
+  { type: 'traits', label: 'Child', text: 'a child around 10 years old' },
+  { type: 'traits', label: 'Teenager', text: 'a teenager in their mid-teens' },
+  { type: 'traits', label: 'Young Adult', text: 'a young adult in their 20s' },
+  { type: 'traits', label: 'Middle-aged', text: 'a middle-aged adult in their late 40s' },
+  { type: 'traits', label: 'Elderly', text: 'an elderly person in their late 70s' },
+
+  // --- GENDER (2) ---
+  { type: 'traits', label: 'Male', text: 'male gender' },
+  { type: 'traits', label: 'Female', text: 'female gender' },
+
+  // --- WEIGHT RANGES (5) ---
+  { type: 'traits', label: 'Very Slender', text: 'very slender, rail-thin physique' },
+  { type: 'traits', label: 'Athletic', text: 'lean, athletic, and toned physique' },
+  { type: 'traits', label: 'Average Build', text: 'average build and weight' },
+  { type: 'traits', label: 'Heavy-set', text: 'heavy-set, plus-size physique' },
+  { type: 'traits', label: 'Robust', text: 'robust, stocky, and powerfully built' },
+
+  // --- HEIGHT RANGES (5) ---
+  { type: 'traits', label: 'Petite', text: 'very short, petite height' },
+  { type: 'traits', label: 'Short', text: 'short height' },
+  { type: 'traits', label: 'Average Height', text: 'average height' },
+  { type: 'traits', label: 'Tall', text: 'tall height' },
+  { type: 'traits', label: 'Towering', text: 'towering, giant height' },
+
+  // --- HAIR COLORS (5) ---
+  { type: 'traits', label: 'Raven Black', text: 'pitch-black raven hair' },
+  { type: 'traits', label: 'Platinum Blonde', text: 'platinum-blonde hair' },
+  { type: 'traits', label: 'Fiery Red', text: 'fiery ginger-red hair' },
+  { type: 'traits', label: 'Chestnut Brown', text: 'warm chestnut-brown hair' },
+  { type: 'traits', label: 'Silver/Grey', text: 'steely silver-grey hair' },
+
+  // --- EYE COLORS (5) ---
+  { type: 'traits', label: 'Piercing Blue', text: 'piercing ice-blue eyes' },
+  { type: 'traits', label: 'Emerald Green', text: 'deep emerald-green eyes' },
+  { type: 'traits', label: 'Warm Amber', text: 'warm amber-golden eyes' },
+  { type: 'traits', label: 'Dark Brown', text: 'dark chocolate-brown eyes' },
+  { type: 'traits', label: 'Heterochromia', text: 'heterochromatic eyes (one blue, one brown)' },
+
+  // --- FACIAL HAIR (5) ---
+  { type: 'traits', label: 'Clean-shaven', text: 'completely clean-shaven face' },
+  { type: 'traits', label: 'Light Stubble', text: 'five-o-clock shadow stubble' },
+  { type: 'traits', label: 'Mustache', text: 'neat, well-groomed mustache' },
+  { type: 'traits', label: 'Short Beard', text: 'short, boxed beard' },
+  { type: 'traits', label: 'Heavy Beard', text: 'thick, heavy full beard' },
+
+  // --- HAIR LENGTH (5) ---
+  { type: 'traits', label: 'Bald', text: 'completely bald, shaved head' },
+  { type: 'traits', label: 'Buzz Cut', text: 'very short buzz-cut hair' },
+  { type: 'traits', label: 'Chin-length', text: 'chin-length bob hair' },
+  { type: 'traits', label: 'Shoulder-length', text: 'shoulder-length hair' },
+  { type: 'traits', label: 'Long/Flowing', text: 'waist-length flowing hair' },
+];
+
 const FALLBACK_ROLES = ['Adventurer', 'Professional', 'Warrior', 'Thinker', 'Artist', 'Leader', 'Outcast', 'Citizen', 'Specialist', 'Nomad', 'Worker', 'Guardian', 'Sage', 'Trickster', 'Ruler', 'Student', 'Merchant', 'Soldier', 'Wanderer', 'Icon'];
 const FALLBACK_ENVS = ['Open Field', 'City Center', 'Natural Habitat', 'Inside Room', 'Wilderness', 'Abstract Space', 'Industrial Area', 'Historical Site', 'Modern Facility', 'Mystical Realm', 'Vast Desert', 'High Mountain', 'Deep Water', 'Quiet Library', 'Busy Street', 'Lush Garden', 'Forgotten Ruins', 'Liminal Space', 'Sunset Beach', 'Crowded Market'];
 const FALLBACK_PROPS = ['Travel Bag', 'Basic Tool', 'Document', 'Light Source', 'Simple Garment', 'Protective Gear', 'Personal Keepsake', 'Writing Implement', 'Communication Device', 'Utility Belt', 'Headwear', 'Footwear', 'Ornament', 'Handheld Item', 'Belt Accessory', 'Outerwear', 'Sturdy Gloves', 'Eye Protection', 'Wallet/Pouch', 'Medallion'];
-const DEFAULT_TRAITS = ['Tall', 'Short', 'Muscular', 'Slender', 'Graceful', 'Rugged', 'Scarred', 'Young', 'Elderly', 'Athletic', 'Elegant', 'Stoic', 'Vibrant', 'Muted', 'Symmetrical', 'Unique', 'Piercing Eyes', 'Broad Shouldered', 'Lithe', 'Regal'];
 
 export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBlock }) => {
   const [inputs, setInputs] = useState({
@@ -206,7 +283,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
   }, [currentGenreData]);
 
   const dynamicTraits = useMemo(() => {
-      return DEFAULT_TRAITS.map(text => ({ type: 'traits' as const, label: text, text }));
+      return DEFAULT_TRAITS;
   }, []);
 
   const handleGenerate = async () => {
@@ -248,7 +325,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     setInputs(prev => ({ ...prev, [field]: value }));
   };
 
-  const isSnippetActive = (field: 'traits' | 'props', textToMatch: string) => {
+  const isSnippetActive = (field: keyof typeof inputs, textToMatch: string) => {
     const current = inputs[field];
     if (!current) return false;
     const escaped = escapeRegExp(textToMatch.trim());
@@ -256,7 +333,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     return regex.test(current);
   };
 
-  const toggleSnippetText = (field: 'traits' | 'props', textToToggle: string) => {
+  const toggleSnippetText = (field: keyof typeof inputs, textToToggle: string) => {
     setInputs(prev => {
       const current = prev[field];
       const escaped = escapeRegExp(textToToggle.trim());
@@ -326,7 +403,6 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
   const renderSnippetChips = (type: CharacterSubBlock['type'], defaults: Omit<CharacterSubBlock, 'id'>[], field: keyof typeof inputs) => {
     const custom = customSnippets.filter(s => s.type === type);
     const all = [...custom, ...defaults];
-    const isToggleable = field === 'traits' || field === 'props';
     
     return (
       <div className="flex flex-wrap gap-2 max-h-56 overflow-y-auto pr-2 scrollbar-none pb-2 mt-2">
@@ -338,9 +414,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
         </button>
         {all.map((s, i) => {
           const snippet = s as any;
-          const isActive = isToggleable 
-            ? isSnippetActive(field as 'traits' | 'props', snippet.text) 
-            : inputs[field].trim().toLowerCase() === snippet.text.trim().toLowerCase();
+          const isActive = isSnippetActive(field, snippet.text);
           
           const isDeleting = deletingId === snippet.id;
           const chipKey = snippet.isCustom ? `custom-${snippet.id}` : `default-${type}-${i}-${snippet.label}`;
@@ -348,10 +422,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
           return (
             <div key={chipKey} className="group relative">
               <button 
-                onClick={() => !isDeleting && (isToggleable 
-                  ? toggleSnippetText(field as 'traits' | 'props', snippet.text) 
-                  : setInputValue(field, snippet.text))
-                }
+                onClick={() => !isDeleting && toggleSnippetText(field, snippet.text)}
                 disabled={isDeleting}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-2 h-10 whitespace-nowrap relative select-none ${
                   isActive 
@@ -389,7 +460,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
             <User className="text-indigo-500" size={28} />
             Character Forge
           </h1>
-          <p className="text-slate-400 text-sm">Select a Hollywood genre to load context-aware character suggestions.</p>
+          <p className="text-slate-400 text-sm">Select a Hollywood genre and synthesize high-fidelity characters.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -452,7 +523,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                   <Palette size={16} /> 4. Physical Traits
                 </label>
                 <textarea 
-                  placeholder="Body type, facial features..."
+                  placeholder="Ethnicity, age, build, hair, eyes..."
                   className="w-full h-24 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500 transition-all resize-none text-sm font-mono shadow-inner"
                   value={inputs.traits}
                   onChange={(e) => setInputValue('traits', e.target.value)}
@@ -471,6 +542,37 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                   onChange={(e) => setInputValue('props', e.target.value)}
                 />
                 {renderSnippetChips('props', dynamicProps, 'props')}
+              </div>
+
+              <div className="space-y-4">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                  <Wand2 size={16} /> 6. Overall Visual Style
+                </label>
+                <div className="flex flex-wrap gap-2">
+                    {DEFAULT_STYLES.map((s, idx) => {
+                        const isActive = inputs.style === s.text;
+                        return (
+                          <button
+                              key={idx}
+                              onClick={() => setInputValue('style', s.text)}
+                              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all flex items-center gap-2 ${
+                                  isActive 
+                                  ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg' 
+                                  : 'bg-slate-800/40 border-slate-700 hover:border-slate-500 text-slate-400'
+                              }`}
+                          >
+                              {s.icon}
+                              {s.label}
+                          </button>
+                        );
+                    })}
+                </div>
+                <textarea 
+                  placeholder="Custom style prompt (e.g. oil painting, neon lights)..."
+                  className="w-full h-16 bg-slate-950 border border-slate-700 rounded-lg px-4 py-2 text-slate-200 focus:outline-none focus:border-indigo-500 transition-all resize-none text-sm font-mono"
+                  value={inputs.style}
+                  onChange={(e) => setInputValue('style', e.target.value)}
+                />
               </div>
 
               <div className="flex gap-4 pt-4">
@@ -546,7 +648,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
       {/* Snippet Modal */}
       {isSnippetModalOpen && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 w-full max-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="p-6 border-b border-slate-800 flex justify-between items-center">
               <h3 className="font-bold text-lg text-white">
                 New {snippetType.charAt(0).toUpperCase() + snippetType.slice(1)}
