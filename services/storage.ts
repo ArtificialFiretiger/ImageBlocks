@@ -1,10 +1,9 @@
 
-import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage } from '../types';
+import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage, CharacterSubBlock } from '../types';
 
-const API_URL = 'https://artificialfiretiger.com/db/api.php';
-const PREFIX = 'forge';
+const PREFIX = 'promptforge';
 
-// Module-level state for the current user to ensure isolation
+// Module-level state for the current user to ensure isolation in localStorage
 let currentUserId: string | null = null;
 
 export interface TokenUsage {
@@ -15,245 +14,220 @@ export interface TokenUsage {
 
 /**
  * Sets the current user context for all storage operations.
- * This should be called immediately after login.
  */
 export const setStorageUser = (userId: string | null) => {
   currentUserId = userId;
 };
 
 /**
- * Core API caller following the user-provided example pattern.
- * Collection names are scoped to the user: forge_{userId}_{collection}
+ * Helper to get user-specific storage key
  */
-async function callApi(collection: string, action: string, body: any = null) {
-  if (!currentUserId) {
-    throw new Error("Storage operation attempted without an active user session.");
-  }
-
-  try {
-    // Sanitize user ID for collection name compatibility (remove non-alphanumeric)
-    const sanitizedUserId = currentUserId.replace(/[^a-zA-Z0-9]/g, '_');
-    const userScopedCollection = `${PREFIX}_${sanitizedUserId}_${collection}`;
-    
-    const url = `${API_URL}?action=${action}&collection=${userScopedCollection}`;
-    const response = await fetch(url, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : null
-    });
-    
-    const result = await response.json();
-    if (!result.success) throw new Error(result.error || 'API Error');
-    return result;
-  } catch (error) {
-    console.error(`API Call failed [${action} on ${collection}]:`, error);
-    throw error;
-  }
-}
-
-// --- Internal Helper to normalize IDs ---
-const normalizeItem = (item: any) => {
-  if (!item) return item;
-  const id = item.id || item._id || (item.data && (item.data.id || item.data._id));
-  return { ...item, id: id ? String(id) : undefined };
-};
-
-// --- Upload Helper ---
-export const uploadFile = async (file: File): Promise<string> => {
-  const formData = new FormData();
-  formData.append('file', file);
-
-  const response = await fetch(`${API_URL}?action=upload`, {
-    method: 'POST',
-    body: formData,
-  });
-  
-  const result = await response.json();
-  if (!result.success) throw new Error(result.error || 'Upload failed');
-  return result.url;
+const getStorageKey = (collection: string) => {
+  const sanitizedUserId = (currentUserId || 'guest').replace(/[^a-zA-Z0-9]/g, '_');
+  return `${PREFIX}_${sanitizedUserId}_${collection}`;
 };
 
 /**
- * Helper to ensure an image is stored as a URL.
+ * Generic localStorage helpers
  */
-const maybeUploadImage = async (url: string, filenamePrefix: string = 'image'): Promise<string> => {
-  if (url && url.startsWith('data:')) {
-    try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const extension = blob.type.split('/')[1] || 'png';
-      const file = new File([blob], `${filenamePrefix}-${Date.now()}.${extension}`, { type: blob.type });
-      return await uploadFile(file);
-    } catch (e) {
-      console.error("Auto-upload failed", e);
-      return url;
-    }
-  }
-  return url;
+const getLocal = <T>(collection: string): T[] => {
+  const key = getStorageKey(collection);
+  const data = localStorage.getItem(key);
+  return data ? JSON.parse(data) : [];
+};
+
+const setLocal = <T>(collection: string, data: T[]): void => {
+  const key = getStorageKey(collection);
+  localStorage.setItem(key, JSON.stringify(data));
+};
+
+// --- Upload Helper (Simulated for Local Storage using Base64) ---
+export const uploadFile = async (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 };
 
 // --- Blocks ---
 export const getBlocks = async (): Promise<PromptBlock[]> => {
-  const res = await callApi('blocks', 'find', {});
-  return (res.data || [])
-    .map(normalizeItem)
-    .sort((a: any, b: any) => b.createdAt - a.createdAt);
+  return getLocal<PromptBlock>('blocks').sort((a, b) => b.createdAt - a.createdAt);
 };
 
 export const saveBlock = async (data: Omit<PromptBlock, 'id' | 'createdAt'>): Promise<PromptBlock> => {
-  const newBlock = {
+  const blocks = getLocal<PromptBlock>('blocks');
+  const newBlock: PromptBlock = {
     ...data,
-    createdAt: Date.now(),
+    id: `block_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+    createdAt: Date.now()
   };
-  const res = await callApi('blocks', 'insert', newBlock);
-  const id = res.id || (res.data && (res.data.id || res.data._id)) || `local_${Date.now()}`;
-  return { ...newBlock, id: String(id) };
+  blocks.push(newBlock);
+  setLocal('blocks', blocks);
+  return newBlock;
 };
 
 export const updateBlock = async (id: string, data: Partial<PromptBlock>): Promise<PromptBlock> => {
-  await callApi('blocks', 'update', {
-    query: { id: id },
-    update: { "$set": data }
-  });
-  const res = await callApi('blocks', 'find', { id: id });
-  return normalizeItem(res.data[0]);
+  const blocks = getLocal<PromptBlock>('blocks');
+  const index = blocks.findIndex(b => b.id === id);
+  if (index === -1) throw new Error("Block not found");
+  
+  blocks[index] = { ...blocks[index], ...data };
+  setLocal('blocks', blocks);
+  return blocks[index];
 };
 
 export const deleteBlock = async (id: string): Promise<void> => {
-  await callApi('blocks', 'delete', { id: id });
+  const blocks = getLocal<PromptBlock>('blocks');
+  const filtered = blocks.filter(b => b.id !== id);
+  setLocal('blocks', filtered);
+};
+
+// --- Character Snippets ---
+export const getCharacterSnippets = async (): Promise<CharacterSubBlock[]> => {
+  return getLocal<CharacterSubBlock>('character_snippets');
+};
+
+export const saveCharacterSnippet = async (snippet: Omit<CharacterSubBlock, 'id'>): Promise<CharacterSubBlock> => {
+  const snippets = getLocal<CharacterSubBlock>('character_snippets');
+  const newSnippet: CharacterSubBlock = {
+    ...snippet,
+    id: `cs_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  };
+  snippets.push(newSnippet);
+  setLocal('character_snippets', snippets);
+  return newSnippet;
+};
+
+export const deleteCharacterSnippet = async (id: string): Promise<void> => {
+  const snippets = getLocal<CharacterSubBlock>('character_snippets');
+  const filtered = snippets.filter(s => s.id !== id);
+  setLocal('character_snippets', filtered);
 };
 
 // --- History (Recents) ---
 export const getHistory = async (): Promise<string[]> => {
-  const res = await callApi('history', 'find', {});
-  return (res.data || [])
-    .sort((a: any, b: any) => b.timestamp - a.timestamp)
-    .map((h: any) => h.content);
+  const items = getLocal<{content: string, timestamp: number}>('history');
+  return items.sort((a, b) => b.timestamp - a.timestamp).map(h => h.content);
 };
 
 export const saveHistory = async (content: string): Promise<void> => {
   if (!content.trim()) return;
-  await callApi('history', 'insert', { content, timestamp: Date.now() });
+  const history = getLocal<{content: string, timestamp: number}>('history');
+  history.push({ content, timestamp: Date.now() });
+  // Keep last 50
+  const limited = history.sort((a, b) => b.timestamp - a.timestamp).slice(0, 50);
+  setLocal('history', limited);
 };
 
 export const clearHistory = async (): Promise<void> => {
-  await callApi('history', 'drop');
-  await callApi('history', 'create');
+  setLocal('history', []);
 };
 
 // --- Image History (Gallery) ---
 export const getImageHistory = async (): Promise<GeneratedImage[]> => {
-  const res = await callApi('image_history', 'find', {});
-  return (res.data || [])
-    .map(normalizeItem)
-    .sort((a: any, b: any) => b.timestamp - a.timestamp);
+  return getLocal<GeneratedImage>('image_history').sort((a, b) => b.timestamp - a.timestamp);
 };
 
 export const saveImageToHistory = async (image: GeneratedImage): Promise<GeneratedImage> => {
-  const remoteUrl = await maybeUploadImage(image.url, 'preview');
-  const finalImage = { ...image, url: remoteUrl };
-  await callApi('image_history', 'insert', finalImage);
-  return finalImage;
+  const history = getLocal<GeneratedImage>('image_history');
+  history.push(image);
+  const limited = history.sort((a, b) => b.timestamp - a.timestamp).slice(0, 30);
+  setLocal('image_history', limited);
+  return image;
 };
 
 export const clearImageHistory = async (): Promise<void> => {
-  await callApi('image_history', 'drop');
-  await callApi('image_history', 'create');
+  setLocal('image_history', []);
 };
 
-// --- Saved Prompts (Text Vault) ---
+// --- Saved Prompts ---
 export const getSavedPrompts = async (): Promise<SavedPrompt[]> => {
-  const res = await callApi('saved_prompts', 'find', {});
-  return (res.data || [])
-    .map(normalizeItem)
-    .sort((a: any, b: any) => b.timestamp - a.timestamp);
+  return getLocal<SavedPrompt>('saved_prompts').sort((a, b) => b.timestamp - a.timestamp);
 };
 
 export const saveSavedPrompt = async (content: string): Promise<SavedPrompt> => {
-  const item = { content, timestamp: Date.now() };
-  const res = await callApi('saved_prompts', 'insert', item);
-  const id = res.id || (res.data && (res.data.id || res.data._id)) || `ps_${Date.now()}`;
-  return { ...item, id: String(id) };
+  const saved = getLocal<SavedPrompt>('saved_prompts');
+  const newItem: SavedPrompt = {
+    id: `ps_${Date.now()}`,
+    content,
+    timestamp: Date.now()
+  };
+  saved.push(newItem);
+  setLocal('saved_prompts', saved);
+  return newItem;
 };
 
 export const deleteSavedPrompt = async (id: string): Promise<void> => {
-  await callApi('saved_prompts', 'delete', { id: id });
+  const saved = getLocal<SavedPrompt>('saved_prompts');
+  setLocal('saved_prompts', saved.filter(p => p.id !== id));
 };
 
 export const clearSavedPrompts = async (): Promise<void> => {
-  await callApi('saved_prompts', 'drop');
-  await callApi('saved_prompts', 'create');
+  setLocal('saved_prompts', []);
 };
 
-// --- Saved Images (Image Vault) ---
+// --- Saved Images ---
 export const getSavedImages = async (): Promise<SavedImage[]> => {
-  const res = await callApi('saved_images', 'find', {});
-  return (res.data || [])
-    .map(normalizeItem)
-    .sort((a: any, b: any) => b.timestamp - a.timestamp);
+  return getLocal<SavedImage>('saved_images').sort((a, b) => b.timestamp - a.timestamp);
 };
 
 export const saveSavedImage = async (image: GeneratedImage): Promise<SavedImage> => {
-  const remoteUrl = await maybeUploadImage(image.url, 'vault');
-  const finalImage = { ...image, url: remoteUrl, timestamp: Date.now() };
-  const res = await callApi('saved_images', 'insert', finalImage);
-  const id = res.id || (res.data && (res.data.id || res.data._id)) || `is_${Date.now()}`;
-  return { ...finalImage, id: String(id) };
+  const saved = getLocal<SavedImage>('saved_images');
+  const newItem: SavedImage = {
+    ...image,
+    id: `is_${Date.now()}`,
+    timestamp: Date.now()
+  };
+  saved.push(newItem);
+  setLocal('saved_images', saved);
+  return newItem;
 };
 
 export const deleteSavedImage = async (id: string): Promise<void> => {
-  await callApi('saved_images', 'delete', { id: id });
+  const saved = getLocal<SavedImage>('saved_images');
+  setLocal('saved_images', saved.filter(i => i.id !== id));
 };
 
 export const clearSavedImages = async (): Promise<void> => {
-  await callApi('saved_images', 'drop');
-  await callApi('saved_images', 'create');
+  setLocal('saved_images', []);
 };
 
 // --- Token Usage ---
 export const getTokenUsage = async (): Promise<TokenUsage> => {
-  const res = await callApi('usage', 'find', { type: 'tokens' });
-  if (res.data && res.data.length > 0) return res.data[0];
-  return { input: 0, output: 0, total: 0 };
+  const key = getStorageKey('usage');
+  const data = localStorage.getItem(key);
+  return data ? JSON.parse(data) : { input: 0, output: 0, total: 0 };
 };
 
 export const incrementTokenUsage = async (inputTokens: number, outputTokens: number) => {
   const current = await getTokenUsage();
   const next = {
-    type: 'tokens',
     input: current.input + inputTokens,
     output: current.output + outputTokens,
     total: current.total + inputTokens + outputTokens
   };
-  
-  const existingRes = await callApi('usage', 'find', { type: 'tokens' });
-  if (existingRes.data && existingRes.data.length > 0) {
-    await callApi('usage', 'update', { 
-        query: { type: 'tokens' }, 
-        update: { "$set": next } 
-    });
-  } else {
-    await callApi('usage', 'insert', next);
-  }
+  localStorage.setItem(getStorageKey('usage'), JSON.stringify(next));
   window.dispatchEvent(new CustomEvent('token-usage-updated'));
 };
 
 // --- Export/Import ---
 export const exportData = async (): Promise<string> => {
-  const [blocks, savedPrompts, savedImages, history] = await Promise.all([
-    getBlocks(),
-    getSavedPrompts(),
-    getSavedImages(),
-    getHistory()
-  ]);
-  return JSON.stringify({ blocks, savedPrompts, savedImages, history, timestamp: Date.now() }, null, 2);
+  const data = {
+    blocks: await getBlocks(),
+    savedPrompts: await getSavedPrompts(),
+    savedImages: await getSavedImages(),
+    history: await getHistory(),
+    timestamp: Date.now()
+  };
+  return JSON.stringify(data, null, 2);
 };
 
 export const importData = async (json: string): Promise<void> => {
   const data = JSON.parse(json);
-  if (data.blocks) {
-    await callApi('blocks', 'drop');
-    await callApi('blocks', 'create');
-    for (const b of data.blocks) await callApi('blocks', 'insert', b);
-  }
+  if (data.blocks) setLocal('blocks', data.blocks);
+  if (data.savedPrompts) setLocal('saved_prompts', data.savedPrompts);
+  if (data.savedImages) setLocal('saved_images', data.savedImages);
+  if (data.history) setLocal('history', data.history.map((content: string) => ({ content, timestamp: Date.now() })));
 };

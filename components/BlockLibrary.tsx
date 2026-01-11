@@ -197,7 +197,7 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-900 border-r border-slate-800 w-full md:w-96 flex-shrink-0 shadow-2xl md:shadow-none font-sans">
+    <div className="flex flex-col h-full bg-slate-900 w-full md:w-96 flex-shrink-0 shadow-2xl md:shadow-none font-sans overflow-hidden">
       {/* Header */}
       <div className="p-4 border-b border-slate-800 bg-slate-900 sticky top-0 z-20 flex flex-col gap-3">
         <div className="flex justify-between items-center">
@@ -210,29 +210,29 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
                 <X size={24} />
               </button>
             )}
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="bg-indigo-600 w-2.5 h-6 rounded-sm shadow-[0_0_10px_rgba(79,70,229,0.3)]"></span>
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <span className="bg-indigo-600 w-2 h-5 rounded-sm shadow-[0_0_10px_rgba(79,70,229,0.3)]"></span>
               Library
             </h2>
           </div>
           <button
             onClick={onAddNew}
-            className="p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-all shadow-lg shadow-indigo-500/20 active:scale-95"
+            className="p-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-all shadow-lg active:scale-95"
             title="Create New Block"
           >
-            <Plus size={20} />
+            <Plus size={18} />
           </button>
         </div>
 
         {/* Search */}
         <div className="relative group">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-indigo-400 transition-colors" size={16} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-indigo-400 transition-colors" size={14} />
           <input
             type="text"
             placeholder="Search blocks..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-500 transition-all"
+            className="w-full pl-9 pr-4 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-600 transition-all"
           />
         </div>
 
@@ -240,34 +240,34 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1">
              <button
                 onClick={() => { setSelectedTag(null); setShowOnlyFavorites(false); setSearchTerm(''); }}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap flex items-center gap-1.5 ${
                     (!selectedTag && !showOnlyFavorites && !searchTerm)
                     ? 'bg-white text-slate-900 border-white shadow-lg' 
-                    : 'bg-slate-800 text-slate-400 border-slate-700 hover:border-slate-500'
+                    : 'bg-slate-800 text-slate-500 border-slate-700 hover:border-slate-500'
                 }`}
              >
-                <SlidersHorizontal size={12} />
+                <SlidersHorizontal size={10} />
                 All
              </button>
              <button
                 onClick={() => setShowOnlyFavorites(!showOnlyFavorites)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap flex items-center gap-1.5 ${
                     showOnlyFavorites 
                     ? 'bg-rose-600 text-white border-rose-500 shadow-lg shadow-rose-500/25' 
-                    : 'bg-slate-800 text-slate-400 border-slate-700 hover:border-slate-500 hover:text-rose-400'
+                    : 'bg-slate-800 text-slate-500 border-slate-700 hover:border-slate-500 hover:text-rose-400'
                 }`}
              >
-                <Heart size={12} fill={showOnlyFavorites ? "currentColor" : "none"} />
+                <Heart size={10} fill={showOnlyFavorites ? "currentColor" : "none"} />
                 Favorites
              </button>
              {allTags.map(tag => (
                  <button
                     key={tag}
                     onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all whitespace-nowrap ${
                         selectedTag === tag
                         ? 'bg-indigo-600 text-white border-indigo-500 shadow-lg shadow-indigo-500/25' 
-                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:border-slate-500'
+                        : 'bg-slate-800 text-slate-500 border-slate-700 hover:border-slate-500'
                     }`}
                  >
                     {tag}
@@ -279,17 +279,17 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
       {/* List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
         {sortedTags.length === 0 ? (
-            <div className="text-center text-slate-500 mt-10 p-6 border-2 border-dashed border-slate-800 rounded-2xl">
+            <div className="text-center text-slate-600 mt-10 p-6 border-2 border-dashed border-slate-800 rounded-2xl">
                 {(searchTerm || selectedTag || showOnlyFavorites) ? (
                     <>
-                        <p className="font-medium">No matches found.</p>
-                        <p className="text-xs mt-1 text-slate-600">Try loosening your filters.</p>
+                        <p className="font-medium text-sm">No matches found.</p>
+                        <p className="text-[11px] mt-1 opacity-60">Try loosening your filters.</p>
                     </>
                 ) : (
                     <>
-                        <Plus size={32} className="mx-auto mb-3 opacity-20" />
-                        <p className="font-medium">Your library is empty.</p>
-                        <p className="text-xs mt-1 text-slate-600">Create blocks to start building prompts faster.</p>
+                        <Plus size={24} className="mx-auto mb-3 opacity-20" />
+                        <p className="font-medium text-sm">Your library is empty.</p>
+                        <p className="text-[11px] mt-1 opacity-60">Create blocks to start building prompts faster.</p>
                     </>
                 )}
             </div>
@@ -302,23 +302,23 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
                         <button
                             onClick={() => toggleFolder(tag)}
                             className={`flex items-center gap-2 w-full text-left p-2 rounded-lg transition-colors group ${
-                                isExpanded ? 'text-indigo-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                isExpanded ? 'text-indigo-300' : 'text-slate-500 hover:text-white hover:bg-slate-800'
                             }`}
                         >
                             {isExpanded ? (
-                                <FolderOpen size={18} className="text-indigo-400 shrink-0" />
+                                <FolderOpen size={16} className="text-indigo-400 shrink-0" />
                             ) : (
-                                <Folder size={18} className="text-slate-500 group-hover:text-indigo-400 shrink-0" />
+                                <Folder size={16} className="text-slate-600 group-hover:text-indigo-400 shrink-0" />
                             )}
-                            <span className="font-bold text-[11px] uppercase tracking-widest truncate flex-1">{tag}</span>
-                            <span className="text-[10px] font-mono bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full group-hover:bg-slate-700 group-hover:text-slate-300">
+                            <span className="font-bold text-[10px] uppercase tracking-widest truncate flex-1">{tag}</span>
+                            <span className="text-[10px] font-mono bg-slate-800 text-slate-600 px-1.5 py-0.5 rounded-full group-hover:bg-slate-750 group-hover:text-slate-300">
                                 {count}
                             </span>
-                            {isExpanded ? <ChevronDown size={14} className="opacity-50" /> : <ChevronRight size={14} className="opacity-50" />}
+                            {isExpanded ? <ChevronDown size={12} className="opacity-30" /> : <ChevronRight size={12} className="opacity-30" />}
                         </button>
                         
                         {isExpanded && (
-                            <div className="mt-2 pl-3 border-l border-slate-800/50 ml-3 space-y-3 animate-in slide-in-from-top-2 duration-200">
+                            <div className="mt-2 pl-2 border-l border-slate-800 ml-3 space-y-3 animate-in slide-in-from-top-1 duration-200">
                                 {groupedBlocks[tag].map(renderBlockItem)}
                             </div>
                         )}
@@ -330,7 +330,7 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
 
       {/* Footer / Data Management */}
       {(onExport && onImport) && (
-          <div className="p-4 border-t border-slate-800 bg-slate-900 sticky bottom-0 z-10 flex gap-2">
+          <div className="p-3 border-t border-slate-800 bg-slate-900 sticky bottom-0 z-10 flex gap-2">
               <input 
                   type="file" 
                   ref={fileInputRef}
@@ -340,18 +340,18 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
               />
               <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-[10px] uppercase font-bold tracking-widest text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-all"
+                  className="flex-1 flex items-center justify-center gap-2 py-1.5 px-3 rounded-lg text-[9px] uppercase font-bold tracking-widest text-slate-500 hover:text-white hover:bg-slate-800 border border-slate-800 transition-all"
                   title="Import Backup"
               >
-                  <Upload size={14} />
+                  <Upload size={12} />
                   Import
               </button>
               <button
                   onClick={onExport}
-                  className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-[10px] uppercase font-bold tracking-widest text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-all"
+                  className="flex-1 flex items-center justify-center gap-2 py-1.5 px-3 rounded-lg text-[9px] uppercase font-bold tracking-widest text-slate-500 hover:text-white hover:bg-slate-800 border border-slate-800 transition-all"
                   title="Export Backup"
               >
-                  <Download size={14} />
+                  <Download size={12} />
                   Export
               </button>
           </div>

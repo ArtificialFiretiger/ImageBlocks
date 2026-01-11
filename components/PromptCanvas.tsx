@@ -1,6 +1,6 @@
 
 import React, { useRef, useEffect, useState } from 'react';
-import { Wand2, Image as ImageIcon, Copy, RotateCcw, History, Trash2, X, ImagePlus, Type, FileImage, Hash, ScanSearch, Save, Bookmark, LogOut, Check, Loader2, CloudUpload } from 'lucide-react';
+import { Wand2, Image as ImageIcon, Copy, RotateCcw, History, Trash2, X, ImagePlus, Type, FileImage, Hash, ScanSearch, Save, Bookmark, LogOut, Check, Loader2, CloudUpload, Dices } from 'lucide-react';
 import { getHistory, clearHistory, getImageHistory, clearImageHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts, getSavedImages, saveSavedImage, deleteSavedImage, clearSavedImages, uploadFile } from '../services/storage';
 import { GeneratedImage, SavedPrompt, GoogleUser, SavedImage } from '../types';
 import { TokenUsage } from './TokenUsage';
@@ -13,6 +13,7 @@ interface PromptCanvasProps {
   onEnhance: () => void;
   onGenerate: () => void;
   onAnalyze: () => void;
+  onRandomize: () => void;
   isEnhancing: boolean;
   isGenerating: boolean;
   isAnalyzing: boolean;
@@ -31,6 +32,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   onEnhance,
   onGenerate,
   onAnalyze,
+  onRandomize,
   isEnhancing,
   isGenerating,
   isAnalyzing,
@@ -237,6 +239,15 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
               
               <TokenUsage />
               <div className="w-px h-6 bg-slate-800 mx-1"></div>
+
+              <button
+                onClick={onRandomize}
+                className="p-2 text-slate-400 hover:text-indigo-400 hover:bg-slate-800 rounded-lg transition-all active:scale-95 group"
+                title="Shuffle: Add 3-5 random snippets from each folder"
+              >
+                <Dices size={18} className="group-hover:rotate-12 transition-transform" />
+              </button>
+
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}

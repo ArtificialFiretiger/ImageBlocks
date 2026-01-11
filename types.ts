@@ -11,6 +11,14 @@ export interface PromptBlock {
 
 export type BlockFormData = Omit<PromptBlock, 'id' | 'createdAt'>;
 
+export interface CharacterSubBlock {
+  id: string;
+  type: 'genre' | 'role' | 'traits' | 'environment' | 'props';
+  label: string;
+  text: string;
+  isCustom?: boolean;
+}
+
 export interface GeneratedImage {
   url: string;
   prompt: string;
@@ -37,7 +45,8 @@ export interface GoogleUser {
 
 export enum ViewMode {
   EDITOR = 'EDITOR',
-  GALLERY = 'GALLERY'
+  GALLERY = 'GALLERY',
+  CHARACTER_GEN = 'CHARACTER_GEN'
 }
 
 declare global {

@@ -49,6 +49,40 @@ export const enhancePrompt = async (currentPrompt: string, referenceImageBase64?
   }
 };
 
+export const generateCharacterDescription = async (inputs: {
+  genre: string,
+  role: string,
+  traits: string,
+  props: string,
+  environment: string,
+  style: string
+}): Promise<string> => {
+  try {
+    const prompt = `Create a highly detailed, professional character design prompt snippet for an AI image generator.
+    Character Details:
+    - Genre: ${inputs.genre}
+    - Role/Career: ${inputs.role}
+    - Physical Traits: ${inputs.traits}
+    - Props/Attire: ${inputs.props}
+    - Environment/Origin: ${inputs.environment}
+    - Aesthetic/Style: ${inputs.style}
+
+    Focus on anatomy, clothing materials, specific equipment, and how their environment has shaped their appearance.
+    Return only the descriptive character block text. Do not include introductory text or "Here is your prompt".`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: prompt,
+      config: { temperature: 0.9 }
+    });
+
+    return response.text?.trim() || "";
+  } catch (error) {
+    console.error("Character generation failed:", error);
+    throw error;
+  }
+};
+
 export const generateImagePreview = async (prompt: string, referenceImageBase64?: string, seed?: number): Promise<string> => {
     try {
         const parts: any[] = [];

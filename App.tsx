@@ -2,13 +2,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { BlockLibrary } from './components/BlockLibrary';
 import { PromptCanvas } from './components/PromptCanvas';
+import { CharacterGenerator } from './components/CharacterGenerator';
 import { BlockModal } from './components/BlockModal';
 import { AnalysisModal } from './components/AnalysisModal';
 import { LandingPage } from './components/LandingPage';
-import { PromptBlock, BlockFormData, GeneratedImage, GoogleUser } from './types';
+import { PromptBlock, BlockFormData, GeneratedImage, GoogleUser, ViewMode } from './types';
 import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, saveImageToHistory, exportData, importData, uploadFile, setStorageUser } from './services/storage';
 import { enhancePrompt, generateImagePreview, analyzePromptForBlocks } from './services/gemini';
-import { Menu } from 'lucide-react';
+import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
+import { Menu, Layout, UserCircle } from 'lucide-react';
 
 const parseJwt = (token: string) => {
   try {
@@ -23,6 +25,7 @@ const App: React.FC = () => {
   const [prompt, setPrompt] = useState<string>('');
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [user, setUser] = useState<GoogleUser | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>(ViewMode.EDITOR);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState<PromptBlock | null>(null);
@@ -36,6 +39,7 @@ const App: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<GeneratedImage | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSeeding, setIsSeeding] = useState(false);
 
   // Initialize Google Auth (Optional for Demo mode)
   useEffect(() => {
@@ -94,11 +98,23 @@ const App: React.FC = () => {
   const loadBlocks = useCallback(async () => {
     try {
       const data = await getBlocks();
-      setBlocks(data);
+      if (data.length === 0 && !isSeeding) {
+        setIsSeeding(true);
+        // Seed default camera blocks if library is empty
+        const seededBlocks: PromptBlock[] = [];
+        for (const defaultBlock of DEFAULT_CAMERA_BLOCKS) {
+          const saved = await saveBlock(defaultBlock);
+          seededBlocks.push(saved);
+        }
+        setBlocks(seededBlocks);
+        setIsSeeding(false);
+      } else {
+        setBlocks(data);
+      }
     } catch (e) {
       console.error("Failed to load blocks", e);
     }
-  }, []);
+  }, [isSeeding]);
 
   useEffect(() => {
     if (user) {
@@ -165,6 +181,11 @@ const App: React.FC = () => {
   };
 
   const handleToggleBlock = useCallback((content: string) => {
+    // If user is in CharacterGen mode, switch back to Editor when selecting a block
+    if (viewMode !== ViewMode.EDITOR) {
+      setViewMode(ViewMode.EDITOR);
+    }
+
     setPrompt((prev) => {
       const escaped = content.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`(^|,\\s*)${escaped}(,\\s*|$)`, 'i');
@@ -176,7 +197,7 @@ const App: React.FC = () => {
         return clean ? (clean.endsWith(',') ? `${clean} ${content}` : `${clean}, ${content}`) : content;
       }
     });
-  }, []);
+  }, [viewMode]);
 
   const handleEnhance = async () => {
     setIsEnhancing(true);
@@ -199,6 +220,33 @@ const App: React.FC = () => {
       setIsAnalyzing(false);
     }
   };
+
+  const handleRandomizePrompt = useCallback(() => {
+    if (blocks.length === 0) return;
+    
+    const tags = Array.from(new Set(blocks.map(b => b.tag)));
+    const newParts: string[] = [];
+    
+    tags.forEach(tag => {
+      const sectionBlocks = blocks.filter(b => b.tag === tag);
+      // Pick 3 to 5 blocks randomly
+      const targetCount = Math.floor(Math.random() * 3) + 3;
+      const actualCount = Math.min(sectionBlocks.length, targetCount);
+      
+      const shuffled = [...sectionBlocks].sort(() => 0.5 - Math.random());
+      const selected = shuffled.slice(0, actualCount).map(b => b.content);
+      newParts.push(...selected);
+    });
+
+    if (newParts.length > 0) {
+      const additions = newParts.join(', ');
+      setPrompt(prev => {
+        const clean = prev.trim();
+        if (!clean) return additions;
+        return clean.endsWith(',') ? `${clean} ${additions}` : `${clean}, ${additions}`;
+      });
+    }
+  }, [blocks]);
 
   const handleGenerate = async () => {
     setIsGenerating(true);
@@ -229,19 +277,44 @@ const App: React.FC = () => {
         <div className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm transition-opacity" onClick={() => setIsSidebarOpen(false)} />
       )}
       <div className={`fixed md:relative z-30 h-full transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
-        <BlockLibrary 
-          blocks={blocks} 
-          currentPrompt={prompt} 
-          onSelect={handleToggleBlock}
-          onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }}
-          onDelete={handleDeleteBlock} 
-          onToggleFavorite={handleToggleFavorite}
-          onAddNew={() => setIsModalOpen(true)}
-          onClose={() => setIsSidebarOpen(false)} 
-          onExport={handleExport} 
-          onImport={handleImport}
-        />
+        <div className="h-full flex flex-col bg-slate-900 border-r border-slate-800">
+           {/* View Switcher Tabs */}
+           <div className="flex p-2 gap-1 bg-slate-950/50">
+              <button 
+                onClick={() => setViewMode(ViewMode.EDITOR)}
+                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                  viewMode === ViewMode.EDITOR ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Layout size={14} />
+                Editor
+              </button>
+              <button 
+                onClick={() => setViewMode(ViewMode.CHARACTER_GEN)}
+                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                  viewMode === ViewMode.CHARACTER_GEN ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <UserCircle size={14} />
+                Characters
+              </button>
+           </div>
+           
+           <BlockLibrary 
+            blocks={blocks} 
+            currentPrompt={prompt} 
+            onSelect={handleToggleBlock}
+            onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }}
+            onDelete={handleDeleteBlock} 
+            onToggleFavorite={handleToggleFavorite}
+            onAddNew={() => setIsModalOpen(true)}
+            onClose={() => setIsSidebarOpen(false)} 
+            onExport={handleExport} 
+            onImport={handleImport}
+            />
+        </div>
       </div>
+      
       <div className="flex-1 flex flex-col h-full overflow-hidden w-full relative">
         <div className="md:hidden p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shadow-lg">
             <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-300 hover:text-white transition-colors">
@@ -253,24 +326,33 @@ const App: React.FC = () => {
             </span>
             <div className="w-8" />
         </div>
-        <PromptCanvas 
-          prompt={prompt} 
-          setPrompt={setPrompt} 
-          uploadedImage={uploadedImage} 
-          setUploadedImage={setUploadedImage}
-          onEnhance={handleEnhance} 
-          onGenerate={handleGenerate} 
-          onAnalyze={handleAnalyze}
-          isEnhancing={isEnhancing} 
-          isGenerating={isGenerating} 
-          isAnalyzing={isAnalyzing}
-          generatedImage={generatedImage} 
-          setGeneratedImage={setGeneratedImage}
-          user={user} 
-          onLogout={handleLogout} 
-          onMockLogin={handleMockLogin}
-        />
+        
+        {viewMode === ViewMode.EDITOR ? (
+          <PromptCanvas 
+            prompt={prompt} 
+            setPrompt={setPrompt} 
+            uploadedImage={uploadedImage} 
+            setUploadedImage={setUploadedImage}
+            onEnhance={handleEnhance} 
+            onGenerate={handleGenerate} 
+            onAnalyze={handleAnalyze}
+            onRandomize={handleRandomizePrompt}
+            isEnhancing={isEnhancing} 
+            isGenerating={isGenerating} 
+            isAnalyzing={isAnalyzing}
+            generatedImage={generatedImage} 
+            setGeneratedImage={setGeneratedImage}
+            user={user} 
+            onLogout={handleLogout} 
+            onMockLogin={handleMockLogin}
+          />
+        ) : (
+          <CharacterGenerator 
+            onSaveBlock={handleSaveBlock}
+          />
+        )}
       </div>
+
       <BlockModal 
         isOpen={isModalOpen} 
         onClose={handleCloseModal} 
