@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { User, Sparkles, Save, RotateCcw, Shield, MapPin, Palette, Briefcase, Loader2, Check, Shirt, Plus, X, Wand2, Tv, Video, Clapperboard, Gamepad2, Camera } from 'lucide-react';
 import { generateCharacterDescription } from '../services/gemini';
@@ -293,7 +292,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     try {
       const desc = await generateCharacterDescription({
         ...inputs,
-        style: inputs.style || 'digital art, highly detailed, masterpiece, sharp focus, cinematic lighting'
+        style: inputs.style || 'a well lit photograph'
       });
       setResult(desc);
     } catch (e) {
@@ -520,20 +519,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
 
               <div className="space-y-4">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                  <Palette size={16} /> 4. Physical Traits
-                </label>
-                <textarea 
-                  placeholder="Ethnicity, age, build, hair, eyes..."
-                  className="w-full h-24 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500 transition-all resize-none text-sm font-mono shadow-inner"
-                  value={inputs.traits}
-                  onChange={(e) => setInputValue('traits', e.target.value)}
-                />
-                {renderSnippetChips('traits', dynamicTraits, 'traits')}
-              </div>
-
-              <div className="space-y-4">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                  <Shirt size={16} /> 5. Props & Attire
+                  <Shirt size={16} /> 4. Props & Attire
                 </label>
                 <textarea 
                   placeholder="Describe clothing, weapons..."
@@ -542,6 +528,19 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                   onChange={(e) => setInputValue('props', e.target.value)}
                 />
                 {renderSnippetChips('props', dynamicProps, 'props')}
+              </div>
+
+              <div className="space-y-4">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                  <Palette size={16} /> 5. Physical Traits
+                </label>
+                <textarea 
+                  placeholder="Ethnicity, age, build, hair, eyes..."
+                  className="w-full h-24 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500 transition-all resize-none text-sm font-mono shadow-inner"
+                  value={inputs.traits}
+                  onChange={(e) => setInputValue('traits', e.target.value)}
+                />
+                {renderSnippetChips('traits', dynamicTraits, 'traits')}
               </div>
 
               <div className="space-y-4">

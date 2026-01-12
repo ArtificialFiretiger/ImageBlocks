@@ -1,6 +1,6 @@
 
 import React, { useRef, useEffect, useState } from 'react';
-import { Wand2, Image as ImageIcon, Copy, RotateCcw, History, Trash2, X, ImagePlus, Type, FileImage, Hash, ScanSearch, Save, Bookmark, LogOut, Check, Loader2, CloudUpload, Dices } from 'lucide-react';
+import { Wand2, Image as ImageIcon, Copy, RotateCcw, History, Trash2, X, Type, FileImage, Hash, ScanSearch, Save, Bookmark, LogOut, Check, Loader2, CloudUpload, Dices, Clapperboard, Paperclip } from 'lucide-react';
 import { getHistory, clearHistory, getImageHistory, clearImageHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts, getSavedImages, saveSavedImage, deleteSavedImage, clearSavedImages, uploadFile } from '../services/storage';
 import { GeneratedImage, SavedPrompt, GoogleUser, SavedImage } from '../types';
 import { TokenUsage } from './TokenUsage';
@@ -11,14 +11,12 @@ interface PromptCanvasProps {
   uploadedImage: string | null;
   setUploadedImage: (val: string | null) => void;
   onEnhance: () => void;
-  onGenerate: () => void;
   onAnalyze: () => void;
+  onAction: () => void;
   onRandomize: () => void;
   isEnhancing: boolean;
-  isGenerating: boolean;
   isAnalyzing: boolean;
-  generatedImage: GeneratedImage | null;
-  setGeneratedImage: (val: GeneratedImage | null) => void;
+  isActioning: boolean;
   user: GoogleUser | null;
   onLogout: () => void;
   onMockLogin: () => void;
@@ -30,14 +28,12 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   uploadedImage,
   setUploadedImage,
   onEnhance,
-  onGenerate,
   onAnalyze,
+  onAction,
   onRandomize,
   isEnhancing,
-  isGenerating,
   isAnalyzing,
-  generatedImage,
-  setGeneratedImage,
+  isActioning,
   user,
   onLogout,
   onMockLogin
@@ -50,7 +46,6 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   const [imageHistory, setImageHistory] = useState<GeneratedImage[]>([]);
   const [savedPrompts, setSavedPrompts] = useState<SavedPrompt[]>([]);
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
-  const [isSavingImage, setIsSavingImage] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
@@ -80,52 +75,39 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
         };
         loadData();
     }
-  }, [showHistory, generatedImage]);
+  }, [showHistory]);
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(prompt);
   };
 
-  const handleRestorePrompt = (historyItem: string) => {
-    setPrompt(historyItem);
+  const handleRestorePrompt = (item: SavedPrompt | string) => {
+    if (typeof item === 'string') {
+        setPrompt(item);
+    } else {
+        setPrompt(item.content);
+        if (item.imageUrl) {
+            setUploadedImage(item.imageUrl);
+        } else {
+            setUploadedImage(null);
+        }
+    }
   };
 
-  const handleRestoreImage = (item: GeneratedImage) => {
+  const handleRestoreImageHistory = (item: GeneratedImage) => {
       setPrompt(item.prompt);
-      setGeneratedImage(item);
       setShowHistory(false);
   }
 
   const handleSavePrompt = async () => {
-      if (!prompt.trim()) return;
+      if (!prompt.trim() && !uploadedImage) return;
       try {
-        const newPrompt = await saveSavedPrompt(prompt);
+        const newPrompt = await saveSavedPrompt(prompt, uploadedImage || undefined);
         setSavedPrompts(prev => [newPrompt, ...prev]);
         setActiveTab('saved');
         setShowHistory(true);
       } catch (e) {
           console.error("Failed to save prompt", e);
-      }
-  };
-
-  const handleSaveImage = async () => {
-      if (!generatedImage) return;
-      setIsSavingImage(true);
-      try {
-          // saveSavedImage now handles the upload internally if it's base64
-          const newSaved = await saveSavedImage(generatedImage);
-          
-          // Update the local preview so the state is in sync with the server URL
-          setGeneratedImage(newSaved);
-          
-          setSavedImages(prev => [newSaved, ...prev]);
-          setActiveTab('saved_images');
-          setShowHistory(true);
-      } catch (e) {
-          console.error("Failed to save image", e);
-          alert("Failed to save image to vault.");
-      } finally {
-          setIsSavingImage(false);
       }
   };
 
@@ -204,8 +186,6 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
       return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
-  const isAlreadySaved = generatedImage && savedImages.some(si => si.url === generatedImage.url);
-
   return (
     <div className="flex-1 h-full overflow-hidden flex flex-row relative">
       <input 
@@ -221,7 +201,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
           <div className="flex justify-between items-end">
               <div>
                    <h1 className="text-2xl md:text-3xl font-bold text-white mb-1">Canvas</h1>
-                   <p className="text-slate-400 text-sm">Assemble your masterpiece. Click blocks to merge.</p>
+                   <p className="text-slate-400 text-sm">Assemble your masterpiece. Attach images to clarify vision.</p>
               </div>
             
             <div className="flex items-center gap-3">
@@ -249,17 +229,9 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
               </button>
 
               <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                className={`p-2 rounded-lg transition-colors ${uploadedImage ? 'text-indigo-400 bg-indigo-900/30' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
-                title="Add Reference Image"
-              >
-                {isUploading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
-              </button>
-              <button
                 onClick={handleSavePrompt}
-                disabled={!prompt}
-                className={`p-2 rounded-lg transition-colors ${!prompt ? 'text-slate-700 cursor-not-allowed' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+                disabled={!prompt && !uploadedImage}
+                className={`p-2 rounded-lg transition-colors ${(!prompt && !uploadedImage) ? 'text-slate-700 cursor-not-allowed' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
                 title="Save Prompt to List"
               >
                 <Save size={18} />
@@ -272,7 +244,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 <History size={18} />
               </button>
               <button
-                onClick={() => setPrompt('')}
+                onClick={() => { setPrompt(''); setUploadedImage(null); }}
                 className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
                 title="Clear Canvas"
               >
@@ -295,22 +267,22 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                         <img 
                             src={uploadedImage} 
                             alt="Reference" 
-                            className="h-24 w-auto rounded-lg border border-slate-600 object-cover"
+                            className="h-32 w-auto rounded-lg border border-slate-600 object-cover"
                         />
                         <button
                             onClick={handleRemoveImage}
                             className="absolute -top-2 -right-2 bg-slate-800 text-slate-400 hover:text-red-400 border border-slate-600 rounded-full p-1 shadow-md transition-colors"
-                            title="Remove image"
+                            title="Remove attachment"
                         >
                             <X size={12} strokeWidth={3} />
                         </button>
                         <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-[10px] text-white px-2 py-0.5 rounded-b-lg text-center truncate backdrop-blur-sm">
-                            Reference
+                            Attached
                         </div>
                     </div>
                     <div className="ml-4 text-sm text-slate-500 mt-2">
-                        <p>Image hosted on server.</p>
-                        <p className="text-xs opacity-70">URL sent as visual context to Gemini.</p>
+                        <p className="font-bold text-slate-300">Image Attached</p>
+                        <p className="text-xs opacity-70">Gemini will use this as visual context during enhancement.</p>
                     </div>
                 </div>
             )}
@@ -331,6 +303,15 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
 
           <div className="flex flex-wrap gap-4 pt-2">
             <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-750 hover:text-white transition-all shadow-lg active:scale-95"
+            >
+              {isUploading ? <Loader2 size={18} className="animate-spin" /> : <Paperclip size={18} />}
+              {isUploading ? 'Uploading...' : 'Attach Image'}
+            </button>
+
+            <button
               onClick={onAnalyze}
               disabled={isAnalyzing || !prompt}
               className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold transition-all shadow-lg ${
@@ -343,6 +324,21 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
             >
                <ScanSearch size={18} className={isAnalyzing ? "animate-pulse" : ""} />
                {isAnalyzing ? 'Analyzing...' : 'Analyze Prompt'}
+            </button>
+
+            <button
+              onClick={onAction}
+              disabled={isActioning || !prompt}
+              className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold transition-all shadow-lg ${
+                isActioning
+                  ? 'bg-orange-900/50 text-orange-300 cursor-wait'
+                  : (!prompt)
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-slate-800 text-orange-400 border border-orange-500/30 hover:bg-orange-500/10 hover:border-orange-500'
+              }`}
+            >
+              <Clapperboard size={18} className={isActioning ? "animate-bounce" : ""} />
+              {isActioning ? 'Scripting...' : 'Action'}
             </button>
 
             <button
@@ -359,68 +355,8 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
               <Wand2 size={18} className={isEnhancing ? "animate-spin" : ""} />
               {isEnhancing ? 'Enhancing...' : 'Enhance with Gemini'}
             </button>
-
-            <button
-              onClick={onGenerate}
-              disabled={isGenerating || (!prompt && !uploadedImage)}
-              className={`flex items-center gap-2 px-6 py-3 rounded-lg font-semibold transition-all shadow-lg ${
-                isGenerating
-                  ? 'bg-emerald-900/50 text-emerald-300 cursor-wait'
-                  : (!prompt && !uploadedImage)
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  : 'bg-slate-800 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 hover:border-emerald-500'
-              }`}
-            >
-              <ImageIcon size={18} className={isGenerating ? "animate-pulse" : ""} />
-              {isGenerating ? 'Dreaming...' : 'Generate Preview'}
-            </button>
           </div>
         </div>
-
-        {generatedImage && (
-          <div className="w-full max-w-4xl mx-auto mt-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="bg-slate-900 rounded-xl border border-slate-800 p-1 overflow-hidden shadow-2xl">
-               <div className="relative aspect-square md:aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden rounded-lg group">
-                  <img 
-                      src={generatedImage.url} 
-                      alt="Generated output" 
-                      className="w-full h-full object-contain"
-                  />
-                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4">
-                      <a 
-                          href={generatedImage.url} 
-                          download={`promptforge-${Date.now()}.png`}
-                          className="bg-white text-black px-4 py-2 rounded-full font-bold hover:scale-105 transition-transform flex items-center gap-2"
-                      >
-                          Download
-                      </a>
-                      <button 
-                        onClick={handleSaveImage}
-                        disabled={isSavingImage || isAlreadySaved}
-                        className={`px-4 py-2 rounded-full font-bold hover:scale-105 transition-all flex items-center gap-2 ${
-                            isAlreadySaved 
-                            ? 'bg-emerald-600 text-white cursor-default' 
-                            : 'bg-indigo-600 text-white hover:bg-indigo-500'
-                        }`}
-                      >
-                         {isSavingImage ? <Loader2 size={18} className="animate-spin" /> : (isAlreadySaved ? <Check size={18} /> : <Bookmark size={18} />)}
-                         {isSavingImage ? 'Uploading...' : (isAlreadySaved ? 'Saved' : 'Save to Vault')}
-                      </button>
-                  </div>
-               </div>
-               <div className="p-3 flex justify-between items-center text-xs text-slate-500 font-mono">
-                   <span className="flex items-center gap-1">
-                      {generatedImage.url.startsWith('data:') ? <ImageIcon size={10}/> : <CloudUpload size={10} className="text-emerald-400"/>}
-                      {generatedImage.url.startsWith('data:') ? 'Generated Preview' : 'Stored in Vault'}
-                   </span>
-                   {generatedImage.seed !== undefined && (
-                       <span className="flex items-center gap-1 text-slate-400"><Hash size={10}/> Seed: {generatedImage.seed}</span>
-                   )}
-                   <span>1:1 Ratio</span>
-               </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <div 
@@ -460,17 +396,6 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
           <div className="flex border-b border-slate-800 shrink-0 overflow-x-auto scrollbar-none">
             <button 
                 className={`flex-1 min-w-[70px] py-3 text-[10px] uppercase tracking-tighter font-bold transition-colors flex flex-col items-center justify-center gap-1 ${
-                    activeTab === 'saved_images' 
-                    ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-800/50' 
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/30'
-                }`}
-                onClick={() => setActiveTab('saved_images')}
-            >
-                <Bookmark size={12} />
-                Vault
-            </button>
-             <button 
-                className={`flex-1 min-w-[70px] py-3 text-[10px] uppercase tracking-tighter font-bold transition-colors flex flex-col items-center justify-center gap-1 ${
                     activeTab === 'saved' 
                     ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-800/50' 
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/30'
@@ -490,6 +415,17 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
             >
                 <RotateCcw size={12} />
                 Recents
+            </button>
+            <button 
+                className={`flex-1 min-w-[70px] py-3 text-[10px] uppercase tracking-tighter font-bold transition-colors flex flex-col items-center justify-center gap-1 ${
+                    activeTab === 'saved_images' 
+                    ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-800/50' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/30'
+                }`}
+                onClick={() => setActiveTab('saved_images')}
+            >
+                <Bookmark size={12} />
+                Vault
             </button>
             <button 
                 className={`flex-1 min-w-[70px] py-3 text-[10px] uppercase tracking-tighter font-bold transition-colors flex flex-col items-center justify-center gap-1 ${
@@ -514,11 +450,14 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                     savedPrompts.map((item) => (
                         <div 
                         key={item.id}
-                        onClick={() => handleRestorePrompt(item.content)}
+                        onClick={() => handleRestorePrompt(item)}
                         className="p-3 border rounded-lg cursor-pointer group transition-all bg-slate-800/50 hover:bg-slate-800 border-slate-700 hover:border-indigo-500/50"
                         >
+                        {item.imageUrl && (
+                            <img src={item.imageUrl} alt="attached" className="w-full h-20 object-cover rounded mb-2 border border-slate-700" />
+                        )}
                         <p className="text-xs text-slate-300 font-mono line-clamp-3 group-hover:text-white mb-2">
-                            {item.content}
+                            {item.content || "Image only attachment"}
                         </p>
                         <div className="flex justify-between items-center">
                              <span className="text-[10px] text-slate-500">
@@ -539,13 +478,13 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
             {activeTab === 'saved_images' && (
                 savedImages.length === 0 ? (
                     <div className="text-center text-slate-500 mt-8 text-sm">
-                        No images in vault yet.<br/>Use 'Save to Vault' after generating.
+                        No images in vault yet.
                     </div>
                 ) : (
                     savedImages.map((item) => (
                         <div key={item.id} className="relative group">
                              <div
-                                onClick={() => handleRestoreImage(item)}
+                                onClick={() => handleRestoreImageHistory(item)}
                                 className="bg-slate-800/50 hover:bg-slate-800 border rounded-lg cursor-pointer transition-all overflow-hidden border-indigo-500/40"
                             >
                                 <div className="aspect-square w-full overflow-hidden bg-black relative">
@@ -611,7 +550,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                             className="relative group"
                         >
                             <div
-                                onClick={() => handleRestoreImage(item)}
+                                onClick={() => handleRestoreImageHistory(item)}
                                 className={`bg-slate-800/50 hover:bg-slate-800 border rounded-lg cursor-pointer group transition-all overflow-hidden ${
                                     index === 0 
                                     ? 'border-indigo-500/40' 

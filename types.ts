@@ -34,6 +34,7 @@ export interface SavedPrompt {
   id: string;
   content: string;
   timestamp: number;
+  imageUrl?: string;
 }
 
 export interface GoogleUser {

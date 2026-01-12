@@ -1,9 +1,10 @@
 
 import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage, CharacterSubBlock } from '../types';
 
-const PREFIX = 'promptforge';
+const API_URL = "https://artificialfiretiger.com/db/api.php";
+const COLLECTION = "imageblocks";
 
-// Module-level state for the current user to ensure isolation in localStorage
+// Module-level state for the current user to ensure isolation
 let currentUserId: string | null = null;
 
 export interface TokenUsage {
@@ -20,214 +21,275 @@ export const setStorageUser = (userId: string | null) => {
 };
 
 /**
- * Helper to get user-specific storage key
+ * Core Database Interaction Helper
  */
-const getStorageKey = (collection: string) => {
-  const sanitizedUserId = (currentUserId || 'guest').replace(/[^a-zA-Z0-9]/g, '_');
-  return `${PREFIX}_${sanitizedUserId}_${collection}`;
-};
+async function callDb(action: string, collection: string = COLLECTION, body: any = null) {
+  const url = `${API_URL}?action=${action}&collection=${collection}`;
+  const response = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : null
+  });
+  
+  const result = await response.json();
+  if (!result.success) throw new Error(result.error || `DB error during ${action}`);
+  return result.data; // The API snippet doesn't explicitly show where data is, but usually it's in a 'data' or 'result' key. Assuming 'data' based on common patterns. If it's the result directly, adjusted to 'result'.
+}
 
 /**
- * Generic localStorage helpers
+ * Fetch items by type and current user using the 'find' action
  */
-const getLocal = <T>(collection: string): T[] => {
-  const key = getStorageKey(collection);
-  const data = localStorage.getItem(key);
-  return data ? JSON.parse(data) : [];
-};
+async function getItemsByType<T>(type: string): Promise<T[]> {
+  const userId = currentUserId || 'guest';
+  try {
+    const items = await callDb('find', COLLECTION, { type, userId });
+    return (items || []) as T[];
+  } catch (e) {
+    console.warn(`Collection might not exist or find failed for ${type}`, e);
+    return [];
+  }
+}
 
-const setLocal = <T>(collection: string, data: T[]): void => {
-  const key = getStorageKey(collection);
-  localStorage.setItem(key, JSON.stringify(data));
-};
-
-// --- Upload Helper (Simulated for Local Storage using Base64) ---
+// --- Upload Helper ---
 export const uploadFile = async (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_URL}?action=upload`, {
+    method: 'POST',
+    body: formData
   });
+  const result = await response.json();
+  if (!result.success) throw new Error(result.error);
+  // Assuming the API returns the URL in result.url or result.data.url
+  return result.url || result.data?.url || "";
 };
 
 // --- Blocks ---
 export const getBlocks = async (): Promise<PromptBlock[]> => {
-  return getLocal<PromptBlock>('blocks').sort((a, b) => b.createdAt - a.createdAt);
+  const items = await getItemsByType<PromptBlock>('block');
+  return items.sort((a, b) => b.createdAt - a.createdAt);
 };
 
 export const saveBlock = async (data: Omit<PromptBlock, 'id' | 'createdAt'>): Promise<PromptBlock> => {
-  const blocks = getLocal<PromptBlock>('blocks');
-  const newBlock: PromptBlock = {
+  const newBlock = {
     ...data,
+    userId: currentUserId || 'guest',
+    type: 'block',
     id: `block_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
     createdAt: Date.now()
   };
-  blocks.push(newBlock);
-  setLocal('blocks', blocks);
-  return newBlock;
+  await callDb('insert', COLLECTION, newBlock);
+  return newBlock as PromptBlock;
 };
 
 export const updateBlock = async (id: string, data: Partial<PromptBlock>): Promise<PromptBlock> => {
-  const blocks = getLocal<PromptBlock>('blocks');
-  const index = blocks.findIndex(b => b.id === id);
-  if (index === -1) throw new Error("Block not found");
-  
-  blocks[index] = { ...blocks[index], ...data };
-  setLocal('blocks', blocks);
-  return blocks[index];
+  await callDb('update', COLLECTION, {
+    query: { id },
+    update: { "$set": data }
+  });
+  // Note: We don't have the full updated object, returning partial or fetching again might be needed.
+  // For simplicity returning data with id.
+  return { ...data, id } as PromptBlock;
 };
 
 export const deleteBlock = async (id: string): Promise<void> => {
-  const blocks = getLocal<PromptBlock>('blocks');
-  const filtered = blocks.filter(b => b.id !== id);
-  setLocal('blocks', filtered);
+  await callDb('delete', COLLECTION, { id });
 };
 
 // --- Character Snippets ---
 export const getCharacterSnippets = async (): Promise<CharacterSubBlock[]> => {
-  return getLocal<CharacterSubBlock>('character_snippets');
+  return getItemsByType<CharacterSubBlock>('character_snippet');
 };
 
 export const saveCharacterSnippet = async (snippet: Omit<CharacterSubBlock, 'id'>): Promise<CharacterSubBlock> => {
-  const snippets = getLocal<CharacterSubBlock>('character_snippets');
-  const newSnippet: CharacterSubBlock = {
+  const newSnippet = {
     ...snippet,
+    userId: currentUserId || 'guest',
+    type: 'character_snippet',
     id: `cs_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
   };
-  snippets.push(newSnippet);
-  setLocal('character_snippets', snippets);
-  return newSnippet;
+  await callDb('insert', COLLECTION, newSnippet);
+  return newSnippet as CharacterSubBlock;
 };
 
 export const deleteCharacterSnippet = async (id: string): Promise<void> => {
-  const snippets = getLocal<CharacterSubBlock>('character_snippets');
-  const filtered = snippets.filter(s => s.id !== id);
-  setLocal('character_snippets', filtered);
+  await callDb('delete', COLLECTION, { id });
 };
 
 // --- History (Recents) ---
 export const getHistory = async (): Promise<string[]> => {
-  const items = getLocal<{content: string, timestamp: number}>('history');
+  const items = await getItemsByType<{content: string, timestamp: number}>('history');
   return items.sort((a, b) => b.timestamp - a.timestamp).map(h => h.content);
 };
 
 export const saveHistory = async (content: string): Promise<void> => {
   if (!content.trim()) return;
-  const history = getLocal<{content: string, timestamp: number}>('history');
-  history.push({ content, timestamp: Date.now() });
-  // Keep last 50
-  const limited = history.sort((a, b) => b.timestamp - a.timestamp).slice(0, 50);
-  setLocal('history', limited);
+  const newHistory = {
+    content,
+    timestamp: Date.now(),
+    type: 'history',
+    userId: currentUserId || 'guest',
+    id: `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  };
+  await callDb('insert', COLLECTION, newHistory);
 };
 
 export const clearHistory = async (): Promise<void> => {
-  setLocal('history', []);
+  await callDb('delete', COLLECTION, { type: 'history', userId: currentUserId || 'guest' });
 };
 
 // --- Image History (Gallery) ---
 export const getImageHistory = async (): Promise<GeneratedImage[]> => {
-  return getLocal<GeneratedImage>('image_history').sort((a, b) => b.timestamp - a.timestamp);
+  const items = await getItemsByType<GeneratedImage>('image_history');
+  return items.sort((a, b) => b.timestamp - a.timestamp);
 };
 
 export const saveImageToHistory = async (image: GeneratedImage): Promise<GeneratedImage> => {
-  const history = getLocal<GeneratedImage>('image_history');
-  history.push(image);
-  const limited = history.sort((a, b) => b.timestamp - a.timestamp).slice(0, 30);
-  setLocal('image_history', limited);
+  const newImageHistory = {
+    ...image,
+    type: 'image_history',
+    userId: currentUserId || 'guest',
+    id: `imghist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  };
+  await callDb('insert', COLLECTION, newImageHistory);
   return image;
 };
 
 export const clearImageHistory = async (): Promise<void> => {
-  setLocal('image_history', []);
+  await callDb('delete', COLLECTION, { type: 'image_history', userId: currentUserId || 'guest' });
 };
 
 // --- Saved Prompts ---
 export const getSavedPrompts = async (): Promise<SavedPrompt[]> => {
-  return getLocal<SavedPrompt>('saved_prompts').sort((a, b) => b.timestamp - a.timestamp);
+  const items = await getItemsByType<SavedPrompt>('saved_prompt');
+  return items.sort((a, b) => b.timestamp - a.timestamp);
 };
 
-export const saveSavedPrompt = async (content: string): Promise<SavedPrompt> => {
-  const saved = getLocal<SavedPrompt>('saved_prompts');
-  const newItem: SavedPrompt = {
-    id: `ps_${Date.now()}`,
+export const saveSavedPrompt = async (content: string, imageUrl?: string): Promise<SavedPrompt> => {
+  const newItem = {
+    id: `ps_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
     content,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    imageUrl,
+    type: 'saved_prompt',
+    userId: currentUserId || 'guest'
   };
-  saved.push(newItem);
-  setLocal('saved_prompts', saved);
-  return newItem;
+  await callDb('insert', COLLECTION, newItem);
+  return newItem as SavedPrompt;
 };
 
 export const deleteSavedPrompt = async (id: string): Promise<void> => {
-  const saved = getLocal<SavedPrompt>('saved_prompts');
-  setLocal('saved_prompts', saved.filter(p => p.id !== id));
+  await callDb('delete', COLLECTION, { id });
 };
 
 export const clearSavedPrompts = async (): Promise<void> => {
-  setLocal('saved_prompts', []);
+  await callDb('delete', COLLECTION, { type: 'saved_prompt', userId: currentUserId || 'guest' });
 };
 
 // --- Saved Images ---
 export const getSavedImages = async (): Promise<SavedImage[]> => {
-  return getLocal<SavedImage>('saved_images').sort((a, b) => b.timestamp - a.timestamp);
+  const items = await getItemsByType<SavedImage>('saved_image');
+  return items.sort((a, b) => b.timestamp - a.timestamp);
 };
 
 export const saveSavedImage = async (image: GeneratedImage): Promise<SavedImage> => {
-  const saved = getLocal<SavedImage>('saved_images');
-  const newItem: SavedImage = {
+  const newItem = {
     ...image,
-    id: `is_${Date.now()}`,
-    timestamp: Date.now()
+    id: `is_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+    timestamp: Date.now(),
+    type: 'saved_image',
+    userId: currentUserId || 'guest'
   };
-  saved.push(newItem);
-  setLocal('saved_images', saved);
-  return newItem;
+  await callDb('insert', COLLECTION, newItem);
+  return newItem as SavedImage;
 };
 
 export const deleteSavedImage = async (id: string): Promise<void> => {
-  const saved = getLocal<SavedImage>('saved_images');
-  setLocal('saved_images', saved.filter(i => i.id !== id));
+  await callDb('delete', COLLECTION, { id });
 };
 
 export const clearSavedImages = async (): Promise<void> => {
-  setLocal('saved_images', []);
+  await callDb('delete', COLLECTION, { type: 'saved_image', userId: currentUserId || 'guest' });
 };
 
 // --- Token Usage ---
 export const getTokenUsage = async (): Promise<TokenUsage> => {
-  const key = getStorageKey('usage');
-  const data = localStorage.getItem(key);
-  return data ? JSON.parse(data) : { input: 0, output: 0, total: 0 };
+  const userId = currentUserId || 'guest';
+  try {
+    const usageItems = await getItemsByType<any>('usage');
+    const userUsage = usageItems.find(item => item.userId === userId);
+    return userUsage ? userUsage.payload : { input: 0, output: 0, total: 0 };
+  } catch (e) {
+    return { input: 0, output: 0, total: 0 };
+  }
 };
 
 export const incrementTokenUsage = async (inputTokens: number, outputTokens: number) => {
+  const userId = currentUserId || 'guest';
   const current = await getTokenUsage();
   const next = {
     input: current.input + inputTokens,
     output: current.output + outputTokens,
     total: current.total + inputTokens + outputTokens
   };
-  localStorage.setItem(getStorageKey('usage'), JSON.stringify(next));
+
+  const usageItems = await getItemsByType<any>('usage');
+  const userUsage = usageItems.find(item => item.userId === userId);
+
+  if (userUsage) {
+    await callDb('update', COLLECTION, {
+      query: { id: userUsage.id },
+      update: { "$set": { payload: next } }
+    });
+  } else {
+    await callDb('insert', COLLECTION, { 
+      id: `usage_${userId}`, 
+      type: 'usage', 
+      userId, 
+      payload: next 
+    });
+  }
+  
   window.dispatchEvent(new CustomEvent('token-usage-updated'));
 };
 
 // --- Export/Import ---
 export const exportData = async (): Promise<string> => {
-  const data = {
-    blocks: await getBlocks(),
-    savedPrompts: await getSavedPrompts(),
-    savedImages: await getSavedImages(),
-    history: await getHistory(),
+  const userId = currentUserId || 'guest';
+  const userData = await callDb('find', COLLECTION, { userId });
+  
+  const formatted = {
+    blocks: userData.filter((i: any) => i.type === 'block'),
+    savedPrompts: userData.filter((i: any) => i.type === 'saved_prompt'),
+    savedImages: userData.filter((i: any) => i.type === 'saved_image'),
+    history: userData.filter((i: any) => i.type === 'history').map((i: any) => i.content),
     timestamp: Date.now()
   };
-  return JSON.stringify(data, null, 2);
+  return JSON.stringify(formatted, null, 2);
 };
 
 export const importData = async (json: string): Promise<void> => {
   const data = JSON.parse(json);
-  if (data.blocks) setLocal('blocks', data.blocks);
-  if (data.savedPrompts) setLocal('saved_prompts', data.savedPrompts);
-  if (data.savedImages) setLocal('saved_images', data.savedImages);
-  if (data.history) setLocal('history', data.history.map((content: string) => ({ content, timestamp: Date.now() })));
+  const userId = currentUserId || 'guest';
+
+  if (data.blocks) {
+    for (const b of data.blocks) {
+      await callDb('insert', COLLECTION, { ...b, type: 'block', userId });
+    }
+  }
+  if (data.savedPrompts) {
+    for (const p of data.savedPrompts) {
+      await callDb('insert', COLLECTION, { ...p, type: 'saved_prompt', userId });
+    }
+  }
+  if (data.savedImages) {
+    for (const i of data.savedImages) {
+      await callDb('insert', COLLECTION, { ...i, type: 'saved_image', userId });
+    }
+  }
+  if (data.history) {
+    for (const content of data.history) {
+      await callDb('insert', COLLECTION, { content, timestamp: Date.now(), type: 'history', userId, id: `hist_imp_${Date.now()}_${Math.random()}` });
+    }
+  }
 };

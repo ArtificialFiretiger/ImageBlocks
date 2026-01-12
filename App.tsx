@@ -7,8 +7,8 @@ import { BlockModal } from './components/BlockModal';
 import { AnalysisModal } from './components/AnalysisModal';
 import { LandingPage } from './components/LandingPage';
 import { PromptBlock, BlockFormData, GeneratedImage, GoogleUser, ViewMode } from './types';
-import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, saveImageToHistory, exportData, importData, uploadFile, setStorageUser } from './services/storage';
-import { enhancePrompt, generateImagePreview, analyzePromptForBlocks } from './services/gemini';
+import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, exportData, importData, uploadFile, setStorageUser } from './services/storage';
+import { enhancePrompt, analyzePromptForBlocks, generateActionScript } from './services/gemini';
 import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
 import { Menu, Layout, UserCircle } from 'lucide-react';
 
@@ -35,9 +35,8 @@ const App: React.FC = () => {
   const [analysisSuggestions, setAnalysisSuggestions] = useState<BlockFormData[]>([]);
 
   const [isEnhancing, setIsEnhancing] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [generatedImage, setGeneratedImage] = useState<GeneratedImage | null>(null);
+  const [isActioning, setIsActioning] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
 
@@ -210,6 +209,17 @@ const App: React.FC = () => {
     }
   };
 
+  const handleAction = async () => {
+    setIsActioning(true);
+    try {
+      const scripted = await generateActionScript(prompt);
+      setPrompt(scripted);
+      await saveHistory(scripted);
+    } finally {
+      setIsActioning(false);
+    }
+  };
+
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     try {
@@ -247,21 +257,6 @@ const App: React.FC = () => {
       });
     }
   }, [blocks]);
-
-  const handleGenerate = async () => {
-    setIsGenerating(true);
-    try {
-      const rawUrl = await generateImagePreview(prompt, uploadedImage || undefined);
-      const img = { url: rawUrl, prompt, timestamp: Date.now() };
-      const savedImg = await saveImageToHistory(img);
-      setGeneratedImage(savedImg);
-    } catch (err) {
-      console.error("Generation failed:", err);
-      alert("Failed to generate preview.");
-    } finally {
-      setIsGenerating(false);
-    }
-  };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
@@ -315,7 +310,7 @@ const App: React.FC = () => {
         </div>
       </div>
       
-      <div className="flex-1 flex flex-col h-full overflow-hidden w-full relative">
+      <div className="flex-1 flex-col h-full overflow-hidden w-full relative">
         <div className="md:hidden p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shadow-lg">
             <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-300 hover:text-white transition-colors">
               <Menu size={24} />
@@ -334,14 +329,12 @@ const App: React.FC = () => {
             uploadedImage={uploadedImage} 
             setUploadedImage={setUploadedImage}
             onEnhance={handleEnhance} 
-            onGenerate={handleGenerate} 
             onAnalyze={handleAnalyze}
+            onAction={handleAction}
             onRandomize={handleRandomizePrompt}
             isEnhancing={isEnhancing} 
-            isGenerating={isGenerating} 
             isAnalyzing={isAnalyzing}
-            generatedImage={generatedImage} 
-            setGeneratedImage={setGeneratedImage}
+            isActioning={isActioning}
             user={user} 
             onLogout={handleLogout} 
             onMockLogin={handleMockLogin}

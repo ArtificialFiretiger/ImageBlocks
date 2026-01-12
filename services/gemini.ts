@@ -49,6 +49,34 @@ export const enhancePrompt = async (currentPrompt: string, referenceImageBase64?
   }
 };
 
+export const generateActionScript = async (currentPrompt: string): Promise<string> => {
+  if (!currentPrompt.trim()) return "";
+  try {
+    const instructions = `Transform the following image prompt into a highly detailed 15-second cinematic clip script for a video generation model.
+      Include:
+      1. Precise Camera: Specific angles (e.g., low-angle, OTS), lens types (e.g., anamorphic, wide), and movements (e.g., dolly in, fast whip pan).
+      2. Character Performance: Actions, facial expressions, and 1-2 lines of dialogue or voice-over.
+      3. Scene Events: Environmental dynamics (e.g., shattering glass, flickering neon, sudden thunder).
+      4. Visual FX: Particle effects, lighting transitions, or supernatural elements.
+      
+      Structure the output as a cohesive, high-intensity cinematic description optimized for video AI.
+      RETURN ONLY THE SCRIPT TEXT. NO EXPLANATIONS.
+      
+      Input Prompt: "${currentPrompt}"`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: instructions,
+      config: { temperature: 0.8 }
+    });
+
+    return response.text?.trim() || currentPrompt;
+  } catch (error) {
+    console.error("Action script generation failed:", error);
+    throw error;
+  }
+};
+
 export const generateCharacterDescription = async (inputs: {
   genre: string,
   role: string,
@@ -82,49 +110,6 @@ export const generateCharacterDescription = async (inputs: {
     throw error;
   }
 };
-
-export const generateImagePreview = async (prompt: string, referenceImageBase64?: string, seed?: number): Promise<string> => {
-    try {
-        const parts: any[] = [];
-
-        if (referenceImageBase64) {
-            const match = referenceImageBase64.match(/^data:(.*?);base64,(.*)$/);
-            if (match) {
-                parts.push({
-                    inlineData: {
-                        mimeType: match[1],
-                        data: match[2]
-                    }
-                });
-            }
-        }
-
-        parts.push({ text: prompt });
-
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash-image',
-            contents: {
-                parts: parts
-            },
-            config: {
-              imageConfig: {
-                aspectRatio: "1:1"
-              }
-            }
-        });
-
-        for (const part of response.candidates?.[0]?.content?.parts || []) {
-            if (part.inlineData) {
-                return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-            }
-        }
-        throw new Error("No image data returned from Gemini");
-
-    } catch (error) {
-        console.error("Image generation failed:", error);
-        throw error;
-    }
-}
 
 export const analyzePromptForBlocks = async (prompt: string): Promise<any[]> => {
     try {
