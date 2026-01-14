@@ -34,6 +34,7 @@ export interface CharacterSubBlock {
   type: 'genre' | 'role' | 'traits' | 'environment' | 'props';
   label: string;
   text: string;
+  category?: string;
   isCustom?: boolean;
 }
 

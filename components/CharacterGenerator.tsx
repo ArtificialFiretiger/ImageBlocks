@@ -1,5 +1,6 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
-import { User, Sparkles, Save, RotateCcw, Shield, MapPin, Palette, Briefcase, Loader2, Check, Shirt, Plus, X, Wand2, Tv, Video, Clapperboard, Gamepad2, Camera } from 'lucide-react';
+import { User, Sparkles, Save, RotateCcw, Shield, MapPin, Palette, Briefcase, Loader2, Check, Shirt, Plus, X, Wand2, Tv, Video, Clapperboard, Gamepad2, Camera, ChevronDown, ChevronRight } from 'lucide-react';
 import { generateCharacterDescription } from '../services/gemini';
 import { getCharacterSnippets, saveCharacterSnippet, deleteCharacterSnippet } from '../services/storage';
 import { BlockFormData, CharacterSubBlock } from '../types';
@@ -70,7 +71,7 @@ const GENRE_MAP: Record<string, Record<string, string[]>> = {
     'Cyber-Technician': ['Neural Link Cable', 'Omni-tool', 'AR Visor', 'Soldering Laser', 'Data Chips', 'Diagnostic Tablet', 'Utility Belt', 'Magnifying Lens', 'Welding Torch', 'Multimeter', 'Cyber-grafting Kit', 'Spare Sensors', 'Signal Tracer', 'Processor Unit', 'Circuit Board', 'Anti-static Wristband', 'Pliers', 'Screwdriver', 'Tape', 'Flashlight'],
     'Warp Engineer': ['Exoskeleton', 'Fusion Torch', 'Heavy Wrench', 'Radiation Badge', 'Protective Overalls', 'Coolant Canister', 'Thermal Goggles', 'Hydraulic Jack', 'Tool Kit', 'Hard Hat', 'Welding Mask', 'Gravity Boot', 'Magnetic Clamp', 'Core Stabilizer', 'Energy Cells', 'System Map', 'Radio', 'Work Lights', 'Cables', 'Sealant Gun'],
     'AI Supervisor': ['Neural Crown', 'Glass Tablet', 'Silver Jumpsuit', 'Companion Drone', 'Security Key', 'Holographic Console', 'Data Port', 'Nanite Vial', 'Encryption Key', 'Stylus', 'Server Access Card', 'Bio-metric Scanner', 'Logic Core', 'Signal Jammer', 'Interface Gloves', 'Cloaking Device', 'Audio Recorder', 'Memory Drive', 'Power Cell', 'Goggles'],
-    'Space Marine': ['Power Armor', 'Plasma Rifle', 'Grenades', 'Jetpack', 'Helmet', 'Combat Knife', 'Ammo Packs', 'HUD Visor', 'Radio', 'Boots', 'Shoulder Cannon', 'Motion Tracker', 'Tactical Map', 'Med-stim', 'Heavy Shield', 'Utility Pouch', 'Identification Patch', 'Armor Plating', 'Energy Core', 'Bayonet'],
+    'Space Marine': ['Power Armor', 'Plasma Rifle', 'Grenades', 'Jetpack', 'Helmet', 'Combat Knife', 'Ammo Packs', 'HUD Visor', 'Radio', 'Boots', 'Shoulder Cannon', 'Motion Tracker', 'Tactical Map', 'Med-stim', 'Heavy Shield', 'Utility Belt', 'Identification Patch', 'Armor Plating', 'Energy Core', 'Bayonet'],
     'Android Pilot': ['Internal Circuitry', 'Glowing LED Core', 'Metallic Joints', 'Neural Interface Plugs', 'Flight Suit', 'Data Port', 'Synthetic Hair', 'Sensor Array', 'Processor Unit', 'Armor Shell', 'Control Sticks', 'HUD Overlays', 'Battery Pack', 'Emergency Beacon', 'Navigation Log', 'Interface Cable', 'Cooling Vents', 'Optic Sensors', 'Integrated Comms', 'Tools'],
     'Cyborg Mercenary': ['Mechanical Arm', 'Ocular Implant', 'Chrome Plating', 'Powered Legs', 'Neural Link', 'Subcutaneous Armor', 'Plasma Blade', 'Assault Rifle', 'Grenade Launcher', 'Tactical Visor', 'Internal Battery', 'Voice Modulator', 'Coolant Port', 'Ammo Belt', 'Med-kit', 'Dog Tags', 'Cyber-deck', 'Grappling Wire', 'Sensors', 'Cloak'],
     'Planetary Scout': ['Survival Backpack', 'Rebreather Mask', 'Scanning Binoculars', 'Surveying Tool', 'Flare Gun', 'Water Purifier', 'Thermal Cloak', 'Walking Staff', 'Environment HUD', 'Specimen Bags', 'Multi-tool', 'Drones', 'Radio Beacon', 'Boots', 'Utility Knife', 'Map Projector', 'Energy Bars', 'First Aid', 'Pistol', 'Compass'],
@@ -136,7 +137,7 @@ const GENRE_MAP: Record<string, Record<string, string[]>> = {
     'Crooked Cop': ['Badge', 'Baton', 'Gun', 'Uniform', 'Money', 'Jewels', 'Watch', 'Ring', 'Cigarette', 'Lighter', 'Flask', 'Key', 'Notebook', 'Pen', 'Radio', 'Hat', 'Gloves', 'Handcuffs', 'ID', 'Knife'],
     'Jazz Singer': ['Microphone', 'Evening Dress', 'Shoes', 'Feather Boa', 'Gloves', 'Jewelry', 'Music Sheet', 'Fan', 'Makeup', 'Mirror', 'Perfume', 'Glass', 'Drink', 'Ring', 'Locket', 'Purse', 'Lighter', 'Cigarette', 'Sash', 'Flowers'],
     'Snitch': ['Newspaper', 'Overcoat', 'Cap', 'Knife', 'Matches', 'Lighter', 'Money', 'Note', 'Watch', 'Phone', 'Keys', 'Bag', 'Bottle', 'Flask', 'Cigarette', 'Ring', 'Chain', 'Shoes', 'Gloves', 'Paper'],
-    'Hardboiled Detective': ['Old Hat', 'Dirty Coat', 'Gun', 'Bottle', 'Flask', 'Badge', 'Notebook', 'Pen', 'Watch', 'Lighter', 'Cigarette', 'Keys', 'Wallet', 'ID', 'Phone', 'Knife', 'Matches', 'Map', 'Photo', 'Newspaper'],
+    'Hardboiled Detective': ['Old Hat', 'Dirty Coat', 'Gun', 'Bottle', 'Flask', 'Badge', 'Notebook', 'Pen', 'Watch', 'Lighter', 'Cigarette', 'Matches', 'Keys', 'Wallet', 'ID', 'Phone', 'Knife', 'Map', 'Photo', 'Newspaper'],
     'Gangster': ['Pinstripe Suit', 'Tommy Gun', 'Cigar', 'Money Clip', 'Ring', 'Watch', 'Shoes', 'Hat', 'Gloves', 'Knife', 'Brass Knuckles', 'Lighter', 'Matches', 'Flask', 'Keys', 'Car Keys', 'Wallet', 'ID', 'Chain', 'Phone'],
     'Police Chief': ['Uniform', 'Cap', 'Medals', 'Badge', 'Gun', 'Baton', 'Watch', 'Pen', 'Logbook', 'Phone', 'Keys', 'Radio', 'Map', 'Insignia', 'Gloves', 'Boots', 'Sash', 'Pipe', 'Lighter', 'Matches'],
     'Club Owner': ['Tuxedo', 'Ring', 'Watch', 'Cigar', 'Money', 'Keys', 'Phone', 'Drink', 'Glass', 'Lighter', 'Matches', 'Pocket Square', 'Shoes', 'Hat', 'Cane', 'Business Card', 'Pen', 'Wallet', 'Badge', 'Radio'],
@@ -145,7 +146,7 @@ const GENRE_MAP: Record<string, Record<string, string[]>> = {
     'Driver': ['Cap', 'Uniform', 'Gloves', 'Car Keys', 'Map', 'Watch', 'Phone', 'Money', 'Sunglasses', 'Knife', 'Flashlight', 'Tools', 'Wrench', 'Lighter', 'Matches', 'Flask', 'Hat', 'Boots', 'Bag', 'Badge'],
     'Safe Cracker': ['Stethoscope', 'Drill', 'Tool Kit', 'Gloves', 'Flashlight', 'Bag', 'Money', 'Jewels', 'Watch', 'Lockpick', 'Screwdriver', 'Pliers', 'Hammer', 'Knife', 'Mask', 'Boots', 'Lighter', 'Matches', 'Keys', 'Phone'],
     'Hitman': ['Sniper Rifle', 'Silencer', 'Gloves', 'Suit', 'Watch', 'Phone', 'Map', 'Note', 'Money', 'Knife', 'Poison', 'Binoculars', 'Sunglasses', 'Keys', 'Lighter', 'Matches', 'Wallet', 'ID', 'Bag', 'Gun'],
-    'Lounge Pianist': ['Suit', 'Piano Keys', 'Sheet Music', 'Glass', 'Drink', 'Cigarette', 'Lighter', 'Watch', 'Ring', 'Shoes', 'Hat', 'Note', 'Money', 'Pen', 'Phone', 'Keys', 'Towel', 'Comb', 'Wallet', 'Badge'],
+    'Lounge Singer': ['Suit', 'Piano Keys', 'Sheet Music', 'Glass', 'Drink', 'Cigarette', 'Lighter', 'Watch', 'Ring', 'Shoes', 'Hat', 'Note', 'Money', 'Pen', 'Phone', 'Keys', 'Towel', 'Comb', 'Wallet', 'Badge'],
     'Blackmailer': ['Envelopes', 'Photos', 'Note', 'Money', 'Watch', 'Phone', 'Coat', 'Hat', 'Gloves', 'Keys', 'Knife', 'Recorder', 'Lighter', 'Matches', 'Glasses', 'Pen', 'Paper', 'Bag', 'Badge', 'ID'],
     'District Attorney': ['Suit', 'Briefcase', 'Law Book', 'Pen', 'Watch', 'Glasses', 'Phone', 'Keys', 'Files', 'Badge', 'Money', 'Wallet', 'ID', 'Lighter', 'Matches', 'Pipe', 'Shoes', 'Hat', 'Ring', 'Map'],
     'Barfly': ['Glass', 'Drink', 'Cigarette', 'Lighter', 'Matches', 'Old Coat', 'Hat', 'Money', 'Watch', 'Wallet', 'Keys', 'Phone', 'Knife', 'Flask', 'Note', 'Photo', 'Comb', 'Shoes', 'Bag', 'Ring'],
@@ -485,26 +486,178 @@ const GENRE_MAP: Record<string, Record<string, string[]>> = {
 };
 
 const DEFAULT_TRAITS: Omit<CharacterSubBlock, 'id'>[] = [
-  { type: 'traits', label: 'East Asian', text: 'of East Asian descent' },
-  { type: 'traits', label: 'South Asian', text: 'of South Asian descent' },
-  { type: 'traits', label: 'Caucasian', text: 'of Caucasian descent' },
-  { type: 'traits', label: 'African', text: 'of African descent' },
-  { type: 'traits', label: 'Hispanic', text: 'of Hispanic descent' },
-  { type: 'traits', label: 'Middle Eastern', text: 'of Middle Eastern descent' },
-  { type: 'traits', label: 'Child', text: 'a child' },
-  { type: 'traits', label: 'Teenager', text: 'a teenager' },
-  { type: 'traits', label: 'Young Adult', text: 'a young adult' },
-  { type: 'traits', label: 'Middle-aged', text: 'middle-aged' },
-  { type: 'traits', label: 'Elderly', text: 'elderly' },
-  { type: 'traits', label: 'Athletic', text: 'athletic build' },
-  { type: 'traits', label: 'Slim', text: 'slim build' },
-  { type: 'traits', label: 'Heavy', text: 'heavy build' },
-  { type: 'traits', label: 'Blue Eyes', text: 'vibrant blue eyes' },
-  { type: 'traits', label: 'Brown Hair', text: 'short brown hair' },
-  { type: 'traits', label: 'Cyber Eye', text: 'glowing cybernetic eye' },
-  { type: 'traits', label: 'Scarred', text: 'heavily scarred face' },
-  { type: 'traits', label: 'Tall', text: 'exceptionally tall' },
-  { type: 'traits', label: 'Freckles', text: 'covered in freckles' }
+  // 1. Ethnic / Ancestral Background
+  { type: 'traits', label: 'West African', text: 'of West African descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'East African', text: 'of East African descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'North African', text: 'of North African descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Southern African', text: 'of Southern African descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Afro-Caribbean', text: 'of Afro-Caribbean descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'African American', text: 'of African American descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Northern European', text: 'of Northern European descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Southern European', text: 'of Southern European descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Eastern European', text: 'of Eastern European descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Middle Eastern', text: 'of Middle Eastern descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Central Asian', text: 'of Central Asian descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'South Asian', text: 'of South Asian descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Southeast Asian', text: 'of Southeast Asian descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'East Asian', text: 'of East Asian descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Pacific Islander', text: 'of Pacific Islander descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Indigenous North American', text: 'of Indigenous North American descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Indigenous South American', text: 'of Indigenous South American descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Mestizo / Latin American', text: 'of Mestizo / Latin American descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Mediterranean', text: 'of Mediterranean descent', category: 'Ethnic / Ancestral Background' },
+  { type: 'traits', label: 'Mixed Heritage', text: 'of mixed heritage', category: 'Ethnic / Ancestral Background' },
+
+  // 2. Age
+  { type: 'traits', label: 'Child', text: 'a child', category: 'Age' },
+  { type: 'traits', label: 'Teen', text: 'a teenager', category: 'Age' },
+  { type: 'traits', label: 'Young Adult', text: 'a young adult', category: 'Age' },
+  { type: 'traits', label: 'Adult', text: 'an adult', category: 'Age' },
+  { type: 'traits', label: 'Middle-aged', text: 'middle-aged', category: 'Age' },
+  { type: 'traits', label: 'Elder', text: 'an elder', category: 'Age' },
+
+  // 3. Height
+  { type: 'traits', label: 'Very short', text: 'very short stature', category: 'Height' },
+  { type: 'traits', label: 'Short', text: 'short stature', category: 'Height' },
+  { type: 'traits', label: 'Below average height', text: 'below average height', category: 'Height' },
+  { type: 'traits', label: 'Average height', text: 'average height', category: 'Height' },
+  { type: 'traits', label: 'Above average height', text: 'above average height', category: 'Height' },
+  { type: 'traits', label: 'Tall', text: 'tall stature', category: 'Height' },
+  { type: 'traits', label: 'Very tall', text: 'very tall stature', category: 'Height' },
+
+  // 4. Body Build
+  { type: 'traits', label: 'Frail', text: 'frail physique', category: 'Body Build' },
+  { type: 'traits', label: 'Slender', text: 'slender build', category: 'Body Build' },
+  { type: 'traits', label: 'Lean', text: 'lean build', category: 'Body Build' },
+  { type: 'traits', label: 'Athletic', text: 'athletic build', category: 'Body Build' },
+  { type: 'traits', label: 'Muscular', text: 'muscular build', category: 'Body Build' },
+  { type: 'traits', label: 'Broad-shouldered', text: 'broad-shouldered', category: 'Body Build' },
+  { type: 'traits', label: 'Stocky', text: 'stocky build', category: 'Body Build' },
+  { type: 'traits', label: 'Thickset', text: 'thickset build', category: 'Body Build' },
+  { type: 'traits', label: 'Heavyset', text: 'heavyset build', category: 'Body Build' },
+  { type: 'traits', label: 'Curvy', text: 'curvy build', category: 'Body Build' },
+  { type: 'traits', label: 'Voluptuous', text: 'voluptuous build', category: 'Body Build' },
+  { type: 'traits', label: 'Petite', text: 'petite build', category: 'Body Build' },
+  { type: 'traits', label: 'Lanky', text: 'lanky build', category: 'Body Build' },
+  { type: 'traits', label: 'Compact', text: 'compact build', category: 'Body Build' },
+  { type: 'traits', label: 'Rugged', text: 'rugged physique', category: 'Body Build' },
+  { type: 'traits', label: 'Soft-built', text: 'soft-built', category: 'Body Build' },
+
+  // 5. Skin Tone
+  { type: 'traits', label: 'Very pale', text: 'very pale skin', category: 'Skin Tone' },
+  { type: 'traits', label: 'Pale', text: 'pale skin', category: 'Skin Tone' },
+  { type: 'traits', label: 'Light', text: 'light skin', category: 'Skin Tone' },
+  { type: 'traits', label: 'Light-medium', text: 'light-medium skin', category: 'Skin Tone' },
+  { type: 'traits', label: 'Medium', text: 'medium skin tone', category: 'Skin Tone' },
+  { type: 'traits', label: 'Medium-dark', text: 'medium-dark skin tone', category: 'Skin Tone' },
+  { type: 'traits', label: 'Dark', text: 'dark skin tone', category: 'Skin Tone' },
+  { type: 'traits', label: 'Deep', text: 'deep skin tone', category: 'Skin Tone' },
+  { type: 'traits', label: 'Ebony', text: 'ebony skin', category: 'Skin Tone' },
+  { type: 'traits', label: 'Olive', text: 'olive skin', category: 'Skin Tone' },
+
+  // 6. Hair Texture
+  { type: 'traits', label: 'Straight hair', text: 'straight hair', category: 'Hair Texture' },
+  { type: 'traits', label: 'Wavy hair', text: 'wavy hair', category: 'Hair Texture' },
+  { type: 'traits', label: 'Curly hair', text: 'curly hair', category: 'Hair Texture' },
+  { type: 'traits', label: 'Coily hair', text: 'coily hair', category: 'Hair Texture' },
+  { type: 'traits', label: 'Kinky hair', text: 'kinky hair', category: 'Hair Texture' },
+
+  // 7. Hair Length
+  { type: 'traits', label: 'Shaved', text: 'shaved head', category: 'Hair Length' },
+  { type: 'traits', label: 'Very short hair', text: 'very short hair', category: 'Hair Length' },
+  { type: 'traits', label: 'Short hair', text: 'short hair', category: 'Hair Length' },
+  { type: 'traits', label: 'Medium hair', text: 'medium-length hair', category: 'Hair Length' },
+  { type: 'traits', label: 'Long hair', text: 'long hair', category: 'Hair Length' },
+  { type: 'traits', label: 'Very long hair', text: 'very long hair', category: 'Hair Length' },
+
+  // 8. Hair Color
+  { type: 'traits', label: 'Black hair', text: 'black hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Dark brown hair', text: 'dark brown hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Brown hair', text: 'brown hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Light brown hair', text: 'light brown hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Blonde hair', text: 'blonde hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Platinum hair', text: 'platinum hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Auburn hair', text: 'auburn hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Red hair', text: 'red hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Grey hair', text: 'grey hair', category: 'Hair Color' },
+  { type: 'traits', label: 'White hair', text: 'white hair', category: 'Hair Color' },
+  { type: 'traits', label: 'Dyed hair', text: 'dyed, unnatural hair color', category: 'Hair Color' },
+
+  // 9. Eye Color
+  { type: 'traits', label: 'Dark brown eyes', text: 'dark brown eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Brown eyes', text: 'brown eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Hazel eyes', text: 'hazel eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Green eyes', text: 'green eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Blue eyes', text: 'blue eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Grey eyes', text: 'grey eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Amber eyes', text: 'amber eyes', category: 'Eye Color' },
+  { type: 'traits', label: 'Heterochromia', text: 'heterochromia eyes', category: 'Eye Color' },
+
+  // 10. Facial Structure
+  { type: 'traits', label: 'Round face', text: 'round face', category: 'Facial Structure' },
+  { type: 'traits', label: 'Oval face', text: 'oval face', category: 'Facial Structure' },
+  { type: 'traits', label: 'Square face', text: 'square face', category: 'Facial Structure' },
+  { type: 'traits', label: 'Heart-shaped face', text: 'heart-shaped face', category: 'Facial Structure' },
+  { type: 'traits', label: 'Diamond face', text: 'diamond face shape', category: 'Facial Structure' },
+  { type: 'traits', label: 'Long face', text: 'long face structure', category: 'Facial Structure' },
+  { type: 'traits', label: 'Angular face', text: 'angular face', category: 'Facial Structure' },
+  { type: 'traits', label: 'Soft face', text: 'soft facial features', category: 'Facial Structure' },
+
+  // 11. Distinct Facial Features
+  { type: 'traits', label: 'High cheekbones', text: 'high cheekbones', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Wide nose', text: 'wide nose', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Narrow nose', text: 'narrow nose', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Full lips', text: 'full lips', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Thin lips', text: 'thin lips', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Strong jaw', text: 'strong jawline', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Soft jaw', text: 'soft jawline', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Prominent brow', text: 'prominent brow', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Dimpled cheeks', text: 'dimpled cheeks', category: 'Distinct Facial Features' },
+  { type: 'traits', label: 'Freckles (face)', text: 'freckled face', category: 'Distinct Facial Features' },
+
+  // 12. Facial Hair
+  { type: 'traits', label: 'Clean-shaven', text: 'clean-shaven face', category: 'Facial Hair' },
+  { type: 'traits', label: 'Light stubble', text: 'light stubble', category: 'Facial Hair' },
+  { type: 'traits', label: 'Heavy stubble', text: 'heavy stubble', category: 'Facial Hair' },
+  { type: 'traits', label: 'Short beard', text: 'short beard', category: 'Facial Hair' },
+  { type: 'traits', label: 'Full beard', text: 'full beard', category: 'Facial Hair' },
+  { type: 'traits', label: 'Goatee', text: 'goatee', category: 'Facial Hair' },
+  { type: 'traits', label: 'Moustache', text: 'moustache', category: 'Facial Hair' },
+  { type: 'traits', label: 'Patchy facial hair', text: 'patchy facial hair growth', category: 'Facial Hair' },
+
+  // 13. Physical Markings
+  { type: 'traits', label: 'Minor scar', text: 'a minor scar', category: 'Physical Markings' },
+  { type: 'traits', label: 'Major scar', text: 'a prominent major scar', category: 'Physical Markings' },
+  { type: 'traits', label: 'Birthmark', text: 'a visible birthmark', category: 'Physical Markings' },
+  { type: 'traits', label: 'Freckles (body)', text: 'covered in freckles', category: 'Physical Markings' },
+  { type: 'traits', label: 'Moles', text: 'distinctive moles', category: 'Physical Markings' },
+  { type: 'traits', label: 'Tattoos', text: 'visible tattoos', category: 'Physical Markings' },
+  { type: 'traits', label: 'Ritual markings', text: 'ritual markings', category: 'Physical Markings' },
+  { type: 'traits', label: 'Stretch marks', text: 'visible stretch marks', category: 'Physical Markings' },
+  { type: 'traits', label: 'Burn marks', text: 'visible burn marks', category: 'Physical Markings' },
+  { type: 'traits', label: 'Missing digit', text: 'a missing digit', category: 'Physical Markings' },
+
+  // 14. Posture & Movement
+  { type: 'traits', label: 'Upright posture', text: 'upright posture', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Relaxed posture', text: 'relaxed posture', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Slouched posture', text: 'slouched posture', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Stiff posture', text: 'stiff posture', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Graceful movement', text: 'graceful movements', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Heavy-footed', text: 'heavy-footed gait', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Quick and light', text: 'quick and light on their feet', category: 'Posture & Movement' },
+  { type: 'traits', label: 'Slow and deliberate', text: 'slow and deliberate movement', category: 'Posture & Movement' },
+
+  // 15. Overall Appearance
+  { type: 'traits', label: 'Well-groomed', text: 'well-groomed appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Rough appearance', text: 'rough appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Weathered appearance', text: 'weathered appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Youthful', text: 'youthful appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Aged', text: 'aged appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Intimidating', text: 'intimidating presence', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Approachable', text: 'approachable appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Unremarkable', text: 'unremarkable appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Striking', text: 'striking appearance', category: 'Overall Appearance' },
+  { type: 'traits', label: 'Unusual', text: 'unusual appearance', category: 'Overall Appearance' }
 ];
 
 // Final check to ensure every single role in every genre has 20 props
@@ -550,6 +703,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
   const [result, setResult] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(['Ethnic / Ancestral Background', 'Age']));
 
   // Snippet Modal State
   const [isSnippetModalOpen, setIsSnippetModalOpen] = useState(false);
@@ -680,10 +834,88 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     }
   };
 
+  const toggleCategory = (cat: string) => {
+    setExpandedCategories(prev => {
+        const next = new Set(prev);
+        if (next.has(cat)) next.delete(cat);
+        else next.add(cat);
+        return next;
+    });
+  };
+
   const renderSnippetChips = (type: CharacterSubBlock['type'], defaults: any[], field: keyof typeof inputs) => {
     const custom = customSnippets.filter(s => s.type === type);
     const all = [...custom, ...defaults];
+
+    // If traits, group by category
+    if (type === 'traits') {
+      const grouped: Record<string, any[]> = {};
+      all.forEach(item => {
+        const cat = item.category || 'Custom / Uncategorized';
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(item);
+      });
+
+      return (
+        <div className="space-y-4 mt-2 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
+           <button 
+                onClick={() => openSnippetModal(type)}
+                className="w-full px-3 py-2 rounded-lg bg-indigo-900/20 border border-indigo-500/30 text-indigo-400 hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest shadow-sm mb-4"
+            >
+                <Plus size={14} /> Add Custom Trait
+            </button>
+          {Object.entries(grouped).map(([category, items]) => {
+            const isExpanded = expandedCategories.has(category);
+            return (
+              <div key={category} className="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/30">
+                <button 
+                  onClick={() => toggleCategory(category)}
+                  className="w-full flex items-center justify-between px-3 py-2 bg-slate-800/50 hover:bg-slate-800 transition-colors text-[10px] font-black uppercase tracking-widest text-slate-400 border-b border-slate-800"
+                >
+                  <span className="flex items-center gap-2">
+                    {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    {category}
+                  </span>
+                  <span className="text-[9px] bg-slate-900 text-slate-500 px-1.5 py-0.5 rounded-full">{items.length}</span>
+                </button>
+                {isExpanded && (
+                  <div className="p-3 flex flex-wrap gap-2 animate-in slide-in-from-top-1 duration-200">
+                    {items.map((snippet, i) => {
+                      const isActive = isSnippetActive(field, snippet.text);
+                      const chipKey = snippet.isCustom ? `custom-${snippet.id}` : `trait-${category}-${i}`;
+                      return (
+                        <div key={chipKey} className="group relative">
+                          <button 
+                            onClick={() => toggleSnippetText(field, snippet.text)}
+                            className={`px-3 py-1.5 rounded-lg border text-[10px] font-bold transition-all flex items-center gap-2 h-9 whitespace-nowrap relative select-none ${
+                              isActive 
+                                ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg' 
+                                : 'bg-slate-800/40 border-slate-700 hover:border-slate-500 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {snippet.label}
+                          </button>
+                          {snippet.isCustom && (
+                            <button 
+                              onClick={(e) => handleDeleteSnippet(snippet.id!, e)}
+                              className="absolute -top-1 -right-1 bg-red-600 text-white rounded-full h-4 w-4 hover:bg-red-500 transition-all z-20 shadow-lg border border-slate-950 flex items-center justify-center"
+                            >
+                              <X size={10} strokeWidth={3} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
     
+    // Default rendering for other types
     return (
       <div className="flex flex-wrap gap-2 max-h-56 overflow-y-auto pr-2 scrollbar-none pb-2 mt-2">
         <button 
@@ -818,8 +1050,14 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
 
               <div className="space-y-4">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                  <Palette size={16} /> 4. Physical Traits
+                  <Palette size={16} /> 4. Physical Traits & Background
                 </label>
+                <textarea 
+                  placeholder="Selected traits appear here..."
+                  className="w-full h-20 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:border-indigo-500 transition-all resize-none text-xs font-mono mb-2"
+                  value={inputs.traits}
+                  onChange={(e) => setInputValue('traits', e.target.value)}
+                />
                 {renderSnippetChips('traits', DEFAULT_TRAITS, 'traits')}
               </div>
 
