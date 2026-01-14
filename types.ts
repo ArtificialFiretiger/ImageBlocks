@@ -11,6 +11,24 @@ export interface PromptBlock {
 
 export type BlockFormData = Omit<PromptBlock, 'id' | 'createdAt'>;
 
+export interface MusicShot {
+  timing: string;
+  duration: string;
+  visualDescription: string;
+  aiPrompt: string;
+}
+
+export interface MusicVideoPlan {
+  title: string;
+  shots: MusicShot[];
+}
+
+export interface SavedMusicPlan extends MusicVideoPlan {
+  id: string;
+  timestamp: number;
+  userId?: string;
+}
+
 export interface CharacterSubBlock {
   id: string;
   type: 'genre' | 'role' | 'traits' | 'environment' | 'props';
@@ -50,8 +68,20 @@ export enum ViewMode {
   CHARACTER_GEN = 'CHARACTER_GEN'
 }
 
+export enum ModelType {
+  FLASH = 'gemini-3-flash-preview',
+  PRO = 'gemini-3-pro-preview'
+}
+
+// Define the AIStudio interface to satisfy global type requirements and resolve property type mismatch
 declare global {
+  interface AIStudio {
+    hasSelectedApiKey: () => Promise<boolean>;
+    openSelectKey: () => Promise<void>;
+  }
+
   interface Window {
     google?: any;
+    aistudio?: AIStudio;
   }
 }

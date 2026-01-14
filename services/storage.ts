@@ -1,5 +1,5 @@
 
-import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage, CharacterSubBlock } from '../types';
+import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage, CharacterSubBlock, SavedMusicPlan, MusicVideoPlan } from '../types';
 
 const API_URL = "https://artificialfiretiger.com/db/api.php";
 const COLLECTION = "imageblocks";
@@ -33,7 +33,7 @@ async function callDb(action: string, collection: string = COLLECTION, body: any
   
   const result = await response.json();
   if (!result.success) throw new Error(result.error || `DB error during ${action}`);
-  return result.data; // The API snippet doesn't explicitly show where data is, but usually it's in a 'data' or 'result' key. Assuming 'data' based on common patterns. If it's the result directly, adjusted to 'result'.
+  return result.data; 
 }
 
 /**
@@ -60,7 +60,6 @@ export const uploadFile = async (file: File): Promise<string> => {
   });
   const result = await response.json();
   if (!result.success) throw new Error(result.error);
-  // Assuming the API returns the URL in result.url or result.data.url
   return result.url || result.data?.url || "";
 };
 
@@ -87,8 +86,6 @@ export const updateBlock = async (id: string, data: Partial<PromptBlock>): Promi
     query: { id },
     update: { "$set": data }
   });
-  // Note: We don't have the full updated object, returning partial or fetching again might be needed.
-  // For simplicity returning data with id.
   return { ...data, id } as PromptBlock;
 };
 
@@ -138,25 +135,26 @@ export const clearHistory = async (): Promise<void> => {
   await callDb('delete', COLLECTION, { type: 'history', userId: currentUserId || 'guest' });
 };
 
-// --- Image History (Gallery) ---
-export const getImageHistory = async (): Promise<GeneratedImage[]> => {
-  const items = await getItemsByType<GeneratedImage>('image_history');
+// --- Saved Music Plans ---
+export const getSavedMusicPlans = async (): Promise<SavedMusicPlan[]> => {
+  const items = await getItemsByType<SavedMusicPlan>('music_plan');
   return items.sort((a, b) => b.timestamp - a.timestamp);
 };
 
-export const saveImageToHistory = async (image: GeneratedImage): Promise<GeneratedImage> => {
-  const newImageHistory = {
-    ...image,
-    type: 'image_history',
-    userId: currentUserId || 'guest',
-    id: `imghist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+export const saveMusicPlan = async (plan: MusicVideoPlan): Promise<SavedMusicPlan> => {
+  const newItem = {
+    ...plan,
+    id: `mp_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+    timestamp: Date.now(),
+    type: 'music_plan',
+    userId: currentUserId || 'guest'
   };
-  await callDb('insert', COLLECTION, newImageHistory);
-  return image;
+  await callDb('insert', COLLECTION, newItem);
+  return newItem as SavedMusicPlan;
 };
 
-export const clearImageHistory = async (): Promise<void> => {
-  await callDb('delete', COLLECTION, { type: 'image_history', userId: currentUserId || 'guest' });
+export const deleteMusicPlan = async (id: string): Promise<void> => {
+  await callDb('delete', COLLECTION, { id });
 };
 
 // --- Saved Prompts ---
@@ -262,6 +260,7 @@ export const exportData = async (): Promise<string> => {
     blocks: userData.filter((i: any) => i.type === 'block'),
     savedPrompts: userData.filter((i: any) => i.type === 'saved_prompt'),
     savedImages: userData.filter((i: any) => i.type === 'saved_image'),
+    musicPlans: userData.filter((i: any) => i.type === 'music_plan'),
     history: userData.filter((i: any) => i.type === 'history').map((i: any) => i.content),
     timestamp: Date.now()
   };
@@ -285,6 +284,11 @@ export const importData = async (json: string): Promise<void> => {
   if (data.savedImages) {
     for (const i of data.savedImages) {
       await callDb('insert', COLLECTION, { ...i, type: 'saved_image', userId });
+    }
+  }
+  if (data.musicPlans) {
+    for (const m of data.musicPlans) {
+      await callDb('insert', COLLECTION, { ...m, type: 'music_plan', userId });
     }
   }
   if (data.history) {

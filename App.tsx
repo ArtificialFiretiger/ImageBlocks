@@ -5,10 +5,11 @@ import { PromptCanvas } from './components/PromptCanvas';
 import { CharacterGenerator } from './components/CharacterGenerator';
 import { BlockModal } from './components/BlockModal';
 import { AnalysisModal } from './components/AnalysisModal';
+import { MusicPlanModal } from './components/MusicPlanModal';
 import { LandingPage } from './components/LandingPage';
-import { PromptBlock, BlockFormData, GeneratedImage, GoogleUser, ViewMode } from './types';
-import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, exportData, importData, uploadFile, setStorageUser } from './services/storage';
-import { enhancePrompt, analyzePromptForBlocks, generateActionScript } from './services/gemini';
+import { PromptBlock, BlockFormData, GoogleUser, ViewMode, ModelType, MusicVideoPlan, SavedMusicPlan } from './types';
+import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, exportData, importData, setStorageUser } from './services/storage';
+import { enhancePrompt, analyzePromptForBlocks, generateActionScript, generateMusicVideoPlan } from './services/gemini';
 import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
 import { Menu, Layout, UserCircle } from 'lucide-react';
 
@@ -26,6 +27,7 @@ const App: React.FC = () => {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [user, setUser] = useState<GoogleUser | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(ViewMode.EDITOR);
+  const [selectedModel, setSelectedModel] = useState<ModelType>(ModelType.FLASH);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState<PromptBlock | null>(null);
@@ -34,13 +36,17 @@ const App: React.FC = () => {
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [analysisSuggestions, setAnalysisSuggestions] = useState<BlockFormData[]>([]);
 
+  const [isMusicPlanOpen, setIsMusicPlanOpen] = useState(false);
+  const [musicPlan, setMusicPlan] = useState<MusicVideoPlan | null>(null);
+  const [refreshHistoryTrigger, setRefreshHistoryTrigger] = useState(0);
+
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isActioning, setIsActioning] = useState(false);
+  const [isMusicGenerating, setIsMusicGenerating] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
 
-  // Initialize Google Auth (Optional for Demo mode)
   useEffect(() => {
     const initializeGoogle = () => {
       if (window.google?.accounts?.id) {
@@ -51,44 +57,29 @@ const App: React.FC = () => {
             const profile = parseJwt(response.credential);
             if (profile) {
               const newUser = {
-                name: profile.name,
-                email: profile.email,
-                picture: profile.picture,
-                sub: profile.sub
+                name: profile.name, email: profile.email, picture: profile.picture, sub: profile.sub
               };
               setStorageUser(newUser.sub);
               setUser(newUser);
             }
           }
         });
-        
         const btnContainer = document.getElementById('google-btn-landing');
         if (btnContainer && !user) {
             window.google.accounts.id.renderButton(btnContainer, { theme: 'filled_black', size: 'large', shape: 'pill' });
         }
       }
     };
-
     const interval = setInterval(() => {
-      if (window.google?.accounts?.id) {
-        initializeGoogle();
-        clearInterval(interval);
-      }
+      if (window.google?.accounts?.id) { initializeGoogle(); clearInterval(interval); }
     }, 100);
     return () => clearInterval(interval);
   }, [user]);
 
-  const handleLogout = () => {
-    setStorageUser(null);
-    setUser(null);
-  };
-
+  const handleLogout = () => { setStorageUser(null); setUser(null); };
   const handleMockLogin = () => {
     const newUser = {
-      name: "Local User",
-      email: "local@browser.storage",
-      picture: "https://ui-avatars.com/api/?name=Local+User&background=6366f1&color=fff",
-      sub: "local-id"
+      name: "Local User", email: "local@browser.storage", picture: "https://ui-avatars.com/api/?name=Local+User&background=6366f1&color=fff", sub: "local-id"
     };
     setStorageUser(newUser.sub);
     setUser(newUser);
@@ -99,7 +90,6 @@ const App: React.FC = () => {
       const data = await getBlocks();
       if (data.length === 0 && !isSeeding) {
         setIsSeeding(true);
-        // Seed default camera blocks if library is empty
         const seededBlocks: PromptBlock[] = [];
         for (const defaultBlock of DEFAULT_CAMERA_BLOCKS) {
           const saved = await saveBlock(defaultBlock);
@@ -107,47 +97,13 @@ const App: React.FC = () => {
         }
         setBlocks(seededBlocks);
         setIsSeeding(false);
-      } else {
-        setBlocks(data);
-      }
-    } catch (e) {
-      console.error("Failed to load blocks", e);
-    }
+      } else { setBlocks(data); }
+    } catch (e) { console.error("Failed to load blocks", e); }
   }, [isSeeding]);
 
-  useEffect(() => {
-    if (user) {
-      loadBlocks();
-    }
-  }, [user, loadBlocks]);
+  useEffect(() => { if (user) loadBlocks(); }, [user, loadBlocks]);
 
-  const availableTags = useMemo(() => {
-    return Array.from(new Set(blocks.map(b => b.tag))).sort();
-  }, [blocks]);
-
-  const handleExport = async () => {
-    const json = await exportData();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `promptforge-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-  };
-
-  const handleImport = async (file: File) => {
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        await importData(e.target?.result as string);
-        await loadBlocks();
-        alert("Data successfully imported!");
-      } catch (e) {
-        alert("Import failed. Please check the file format.");
-      }
-    };
-    reader.readAsText(file);
-  };
+  const availableTags = useMemo(() => Array.from(new Set(blocks.map(b => b.tag))).sort(), [blocks]);
 
   const handleSaveBlock = async (data: BlockFormData) => {
     if (editingBlock) {
@@ -171,20 +127,13 @@ const App: React.FC = () => {
     if (!block.id) return;
     const nextValue = !block.isFavorite;
     setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, isFavorite: nextValue } : b));
-    try {
-      await updateBlock(block.id, { isFavorite: nextValue });
-    } catch (e) {
-      console.error("Failed to toggle favorite", e);
+    try { await updateBlock(block.id, { isFavorite: nextValue }); } catch (e) {
       setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, isFavorite: !nextValue } : b));
     }
   };
 
   const handleToggleBlock = useCallback((content: string) => {
-    // If user is in CharacterGen mode, switch back to Editor when selecting a block
-    if (viewMode !== ViewMode.EDITOR) {
-      setViewMode(ViewMode.EDITOR);
-    }
-
+    if (viewMode !== ViewMode.EDITOR) setViewMode(ViewMode.EDITOR);
     setPrompt((prev) => {
       const escaped = content.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`(^|,\\s*)${escaped}(,\\s*|$)`, 'i');
@@ -201,124 +150,87 @@ const App: React.FC = () => {
   const handleEnhance = async () => {
     setIsEnhancing(true);
     try {
-      const enhanced = await enhancePrompt(prompt, uploadedImage || undefined);
+      const enhanced = await enhancePrompt(prompt, selectedModel, uploadedImage || undefined);
       setPrompt(enhanced);
       await saveHistory(enhanced);
-    } finally {
-      setIsEnhancing(false);
-    }
+    } finally { setIsEnhancing(false); }
   };
 
   const handleAction = async () => {
     setIsActioning(true);
     try {
-      const scripted = await generateActionScript(prompt);
+      const scripted = await generateActionScript(prompt, selectedModel);
       setPrompt(scripted);
       await saveHistory(scripted);
-    } finally {
-      setIsActioning(false);
-    }
+    } finally { setIsActioning(false); }
+  };
+
+  const handleMusicCreate = async (keywords: string) => {
+    setIsMusicGenerating(true);
+    // Inject default camera movements for cinematic variety
+    const cameraMovements = DEFAULT_CAMERA_BLOCKS.map(b => `${b.title}: ${b.content}`);
+    try {
+      const plan = await generateMusicVideoPlan(prompt, keywords, cameraMovements, selectedModel);
+      setMusicPlan(plan);
+      setIsMusicPlanOpen(true);
+      await saveHistory(`Music Video Plan: ${plan.title}`);
+    } finally { setIsMusicGenerating(false); }
   };
 
   const handleAnalyze = async () => {
     setIsAnalyzing(true);
     try {
-      const results = await analyzePromptForBlocks(prompt);
+      const results = await analyzePromptForBlocks(prompt, selectedModel);
       setAnalysisSuggestions(results);
       setIsAnalysisModalOpen(true);
-    } finally {
-      setIsAnalyzing(false);
-    }
+    } finally { setIsAnalyzing(false); }
+  };
+
+  const handleLoadMusicPlan = (plan: SavedMusicPlan) => {
+    setMusicPlan(plan);
+    setIsMusicPlanOpen(true);
   };
 
   const handleRandomizePrompt = useCallback(() => {
     if (blocks.length === 0) return;
-    
     const tags = Array.from(new Set(blocks.map(b => b.tag)));
     const newParts: string[] = [];
-    
     tags.forEach(tag => {
       const sectionBlocks = blocks.filter(b => b.tag === tag);
-      // Pick 3 to 5 blocks randomly
       const targetCount = Math.floor(Math.random() * 3) + 3;
-      const actualCount = Math.min(sectionBlocks.length, targetCount);
-      
       const shuffled = [...sectionBlocks].sort(() => 0.5 - Math.random());
-      const selected = shuffled.slice(0, actualCount).map(b => b.content);
-      newParts.push(...selected);
+      newParts.push(...shuffled.slice(0, Math.min(sectionBlocks.length, targetCount)).map(b => b.content));
     });
-
-    if (newParts.length > 0) {
-      const additions = newParts.join(', ');
-      setPrompt(prev => {
-        const clean = prev.trim();
-        if (!clean) return additions;
-        return clean.endsWith(',') ? `${clean} ${additions}` : `${clean}, ${additions}`;
-      });
-    }
+    if (newParts.length > 0) setPrompt(prev => prev.trim() ? `${prev.trim()}, ${newParts.join(', ')}` : newParts.join(', '));
   }, [blocks]);
 
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setEditingBlock(null);
-    setModalInitialData(null);
-  };
+  const handleCloseModal = () => { setIsModalOpen(false); setEditingBlock(null); setModalInitialData(null); };
 
   if (!user) return <LandingPage onMockLogin={handleMockLogin} />;
 
   return (
     <div className="flex h-screen w-full bg-slate-950 text-slate-200 overflow-hidden font-sans">
-      {isSidebarOpen && (
-        <div className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm transition-opacity" onClick={() => setIsSidebarOpen(false)} />
-      )}
+      {isSidebarOpen && <div className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />}
       <div className={`fixed md:relative z-30 h-full transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="h-full flex flex-col bg-slate-900 border-r border-slate-800">
-           {/* View Switcher Tabs */}
            <div className="flex p-2 gap-1 bg-slate-950/50">
-              <button 
-                onClick={() => setViewMode(ViewMode.EDITOR)}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
-                  viewMode === ViewMode.EDITOR ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Layout size={14} />
-                Editor
+              <button onClick={() => setViewMode(ViewMode.EDITOR)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.EDITOR ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                <Layout size={14} /> Editor
               </button>
-              <button 
-                onClick={() => setViewMode(ViewMode.CHARACTER_GEN)}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
-                  viewMode === ViewMode.CHARACTER_GEN ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <UserCircle size={14} />
-                Characters
+              <button onClick={() => setViewMode(ViewMode.CHARACTER_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.CHARACTER_GEN ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                <UserCircle size={14} /> Characters
               </button>
            </div>
-           
-           <BlockLibrary 
-            blocks={blocks} 
-            currentPrompt={prompt} 
-            onSelect={handleToggleBlock}
-            onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }}
-            onDelete={handleDeleteBlock} 
-            onToggleFavorite={handleToggleFavorite}
-            onAddNew={() => setIsModalOpen(true)}
-            onClose={() => setIsSidebarOpen(false)} 
-            onExport={handleExport} 
-            onImport={handleImport}
-            />
+           <BlockLibrary blocks={blocks} currentPrompt={prompt} onSelect={handleToggleBlock} onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }} onDelete={handleDeleteBlock} onToggleFavorite={handleToggleFavorite} onAddNew={() => setIsModalOpen(true)} onClose={() => setIsSidebarOpen(false)} onExport={exportData} onImport={async (file: File) => {
+              try { const text = await file.text(); await importData(text); await loadBlocks(); } catch (e) { alert("Import failed."); }
+            }} />
         </div>
       </div>
       
       <div className="flex-1 flex-col h-full overflow-hidden w-full relative">
-        <div className="md:hidden p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center shadow-lg">
-            <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-300 hover:text-white transition-colors">
-              <Menu size={24} />
-            </button>
-            <span className="font-bold text-white flex items-center gap-2">
-              <span className="bg-indigo-600 w-2.5 h-6 rounded-sm shadow-[0_0_10px_rgba(79,70,229,0.5)]" />
-              PromptForge
-            </span>
+        <div className="md:hidden p-4 bg-slate-900 border-b border-slate-800 flex justify-between items-center">
+            <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-300 hover:text-white"><Menu size={24} /></button>
+            <span className="font-bold text-white flex items-center gap-2">PromptForge</span>
             <div className="w-8" />
         </div>
         
@@ -327,43 +239,36 @@ const App: React.FC = () => {
             prompt={prompt} 
             setPrompt={setPrompt} 
             uploadedImage={uploadedImage} 
-            setUploadedImage={setUploadedImage}
+            setUploadedImage={setUploadedImage} 
             onEnhance={handleEnhance} 
-            onAnalyze={handleAnalyze}
-            onAction={handleAction}
-            onRandomize={handleRandomizePrompt}
+            onAnalyze={handleAnalyze} 
+            onAction={handleAction} 
+            onMusic={handleMusicCreate} 
+            onRandomize={handleRandomizePrompt} 
             isEnhancing={isEnhancing} 
-            isAnalyzing={isAnalyzing}
-            isActioning={isActioning}
+            isAnalyzing={isAnalyzing} 
+            isActioning={isActioning} 
+            isMusicGenerating={isMusicGenerating} 
             user={user} 
             onLogout={handleLogout} 
-            onMockLogin={handleMockLogin}
+            onMockLogin={handleMockLogin} 
+            selectedModel={selectedModel} 
+            onModelChange={setSelectedModel} 
+            onLoadMusicPlan={handleLoadMusicPlan}
+            refreshTrigger={refreshHistoryTrigger}
           />
         ) : (
-          <CharacterGenerator 
-            onSaveBlock={handleSaveBlock}
-          />
+          <CharacterGenerator onSaveBlock={handleSaveBlock} />
         )}
       </div>
 
-      <BlockModal 
-        isOpen={isModalOpen} 
-        onClose={handleCloseModal} 
-        onSave={handleSaveBlock}
-        editingBlock={editingBlock} 
-        initialData={modalInitialData} 
-        availableTags={availableTags} 
-        blocks={blocks}
-      />
-      <AnalysisModal 
-        isOpen={isAnalysisModalOpen} 
-        onClose={() => setIsAnalysisModalOpen(false)}
-        suggestions={analysisSuggestions} 
-        onSave={async (bs) => {
-          for (const b of bs) await saveBlock(b);
-          loadBlocks();
-          setIsAnalysisModalOpen(false);
-        }}
+      <BlockModal isOpen={isModalOpen} onClose={handleCloseModal} onSave={handleSaveBlock} editingBlock={editingBlock} initialData={modalInitialData} availableTags={availableTags} blocks={blocks} />
+      <AnalysisModal isOpen={isAnalysisModalOpen} onClose={() => setIsAnalysisModalOpen(false)} suggestions={analysisSuggestions} onSave={async (bs) => { for (const b of bs) await saveBlock(b); loadBlocks(); setIsAnalysisModalOpen(false); }} />
+      <MusicPlanModal 
+        isOpen={isMusicPlanOpen} 
+        onClose={() => setIsMusicPlanOpen(false)} 
+        plan={musicPlan} 
+        onSaveSuccess={() => setRefreshHistoryTrigger(t => t + 1)}
       />
     </div>
   );
