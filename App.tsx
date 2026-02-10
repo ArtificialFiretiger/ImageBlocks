@@ -3,6 +3,12 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { BlockLibrary } from './components/BlockLibrary';
 import { PromptCanvas } from './components/PromptCanvas';
 import { CharacterGenerator } from './components/CharacterGenerator';
+import { SurrealGenerator } from './components/SurrealGenerator';
+import { LandscapeGenerator } from './components/LandscapeGenerator';
+import { NatureGenerator } from './components/NatureGenerator';
+import { SciFiGenerator } from './components/SciFiGenerator';
+import { DroneGenerator } from './components/DroneGenerator';
+import { MarvelGenerator } from './components/MarvelGenerator';
 import { BlockModal } from './components/BlockModal';
 import { AnalysisModal } from './components/AnalysisModal';
 import { MusicPlanModal } from './components/MusicPlanModal';
@@ -11,7 +17,7 @@ import { PromptBlock, BlockFormData, GoogleUser, ViewMode, ModelType, MusicVideo
 import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, exportData, importData, setStorageUser } from './services/storage';
 import { enhancePrompt, analyzePromptForBlocks, generateActionScript, generateMusicVideoPlan } from './services/gemini';
 import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
-import { Menu, Layout, UserCircle } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield } from 'lucide-react';
 
 const parseJwt = (token: string) => {
   try {
@@ -213,13 +219,39 @@ const App: React.FC = () => {
       {isSidebarOpen && <div className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />}
       <div className={`fixed md:relative z-30 h-full transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="h-full flex flex-col bg-slate-900 border-r border-slate-800">
-           <div className="flex p-2 gap-1 bg-slate-950/50">
-              <button onClick={() => setViewMode(ViewMode.EDITOR)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.EDITOR ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
-                <Layout size={14} /> Editor
-              </button>
-              <button onClick={() => setViewMode(ViewMode.CHARACTER_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.CHARACTER_GEN ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
-                <UserCircle size={14} /> Characters
-              </button>
+           <div className="flex flex-col p-2 gap-1 bg-slate-950/50">
+              <div className="flex gap-1">
+                <button onClick={() => setViewMode(ViewMode.EDITOR)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.EDITOR ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Layout size={14} /> Editor
+                </button>
+                <button onClick={() => setViewMode(ViewMode.CHARACTER_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.CHARACTER_GEN ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <UserCircle size={14} /> Persona
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => setViewMode(ViewMode.SURREAL_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.SURREAL_GEN ? 'bg-purple-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Moon size={14} /> Surrealism
+                </button>
+                <button onClick={() => setViewMode(ViewMode.LANDSCAPE_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.LANDSCAPE_GEN ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Mountain size={14} /> Landscape
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => setViewMode(ViewMode.NATURE_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.NATURE_GEN ? 'bg-lime-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Rabbit size={14} /> Nature
+                </button>
+                <button onClick={() => setViewMode(ViewMode.SCIFI_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.SCIFI_GEN ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Rocket size={14} /> Sci-Fi
+                </button>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => setViewMode(ViewMode.DRONE_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.DRONE_GEN ? 'bg-cyan-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Navigation size={14} /> Drone
+                </button>
+                <button onClick={() => setViewMode(ViewMode.MARVEL_GEN)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.MARVEL_GEN ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                  <Shield size={14} /> Marvel
+                </button>
+              </div>
            </div>
            <BlockLibrary blocks={blocks} currentPrompt={prompt} onSelect={handleToggleBlock} onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }} onDelete={handleDeleteBlock} onToggleFavorite={handleToggleFavorite} onAddNew={() => setIsModalOpen(true)} onClose={() => setIsSidebarOpen(false)} onExport={exportData} onImport={async (file: File) => {
               try { const text = await file.text(); await importData(text); await loadBlocks(); } catch (e) { alert("Import failed."); }
@@ -257,8 +289,20 @@ const App: React.FC = () => {
             onLoadMusicPlan={handleLoadMusicPlan}
             refreshTrigger={refreshHistoryTrigger}
           />
-        ) : (
+        ) : viewMode === ViewMode.CHARACTER_GEN ? (
           <CharacterGenerator onSaveBlock={handleSaveBlock} />
+        ) : viewMode === ViewMode.SURREAL_GEN ? (
+          <SurrealGenerator onSaveBlock={handleSaveBlock} />
+        ) : viewMode === ViewMode.LANDSCAPE_GEN ? (
+          <LandscapeGenerator onSaveBlock={handleSaveBlock} />
+        ) : viewMode === ViewMode.NATURE_GEN ? (
+          <NatureGenerator onSaveBlock={handleSaveBlock} />
+        ) : viewMode === ViewMode.SCIFI_GEN ? (
+          <SciFiGenerator onSaveBlock={handleSaveBlock} />
+        ) : viewMode === ViewMode.DRONE_GEN ? (
+          <DroneGenerator onSaveBlock={handleSaveBlock} />
+        ) : (
+          <MarvelGenerator onSaveBlock={handleSaveBlock} />
         )}
       </div>
 

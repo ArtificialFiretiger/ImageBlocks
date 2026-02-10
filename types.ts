@@ -66,7 +66,13 @@ export interface GoogleUser {
 export enum ViewMode {
   EDITOR = 'EDITOR',
   GALLERY = 'GALLERY',
-  CHARACTER_GEN = 'CHARACTER_GEN'
+  CHARACTER_GEN = 'CHARACTER_GEN',
+  SURREAL_GEN = 'SURREAL_GEN',
+  LANDSCAPE_GEN = 'LANDSCAPE_GEN',
+  NATURE_GEN = 'NATURE_GEN',
+  SCIFI_GEN = 'SCIFI_GEN',
+  DRONE_GEN = 'DRONE_GEN',
+  MARVEL_GEN = 'MARVEL_GEN'
 }
 
 export enum ModelType {

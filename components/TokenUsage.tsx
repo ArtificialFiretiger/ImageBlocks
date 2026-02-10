@@ -12,7 +12,9 @@ export const TokenUsage: React.FC = () => {
     const loadUsage = async () => {
         try {
             const data = await getTokenUsage();
-            setUsage(data);
+            if (data) {
+                setUsage(data);
+            }
         } catch (e) {
             console.error("Failed to load tokens", e);
         }
@@ -28,19 +30,22 @@ export const TokenUsage: React.FC = () => {
     }, []);
 
     const calculateCost = () => {
-        const inputCost = (usage.input / 1_000_000) * PRICE_PER_1M_INPUT;
-        const outputCost = (usage.output / 1_000_000) * PRICE_PER_1M_OUTPUT;
+        const input = usage?.input || 0;
+        const output = usage?.output || 0;
+        const inputCost = (input / 1_000_000) * PRICE_PER_1M_INPUT;
+        const outputCost = (output / 1_000_000) * PRICE_PER_1M_OUTPUT;
         return inputCost + outputCost;
     };
 
-    if (usage.total === 0) return null;
+    if (!usage || (usage.total || 0) === 0) return null;
 
     const estimatedCost = calculateCost();
+    const total = usage.total || 0;
 
     return (
         <div className="group relative flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-full text-xs font-mono text-slate-400 hover:text-white hover:border-indigo-500/50 transition-colors cursor-help">
-            <Zap size={12} className={usage.total > 0 ? "text-yellow-500" : "text-slate-600"} />
-            <span>{usage.total.toLocaleString()}</span>
+            <Zap size={12} className={total > 0 ? "text-yellow-500" : "text-slate-600"} />
+            <span>{total.toLocaleString()}</span>
             
             <div className="absolute right-0 top-full mt-2 w-56 bg-slate-900 border border-slate-700 rounded-lg p-3 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50">
                 <h4 className="text-xs font-bold text-white mb-2 pb-1 border-b border-slate-800 flex justify-between">
@@ -50,15 +55,15 @@ export const TokenUsage: React.FC = () => {
                 <div className="space-y-1">
                     <div className="flex justify-between text-slate-400">
                         <span>Input Tokens:</span>
-                        <span className="text-white">{usage.input.toLocaleString()}</span>
+                        <span className="text-white">{(usage.input || 0).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between text-slate-400">
                         <span>Output Tokens:</span>
-                        <span className="text-white">{usage.output.toLocaleString()}</span>
+                        <span className="text-white">{(usage.output || 0).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between text-indigo-400 pt-1 mt-1 border-t border-slate-800">
                         <span>Total Tokens:</span>
-                        <span>{usage.total.toLocaleString()}</span>
+                        <span>{total.toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between text-emerald-400 font-bold pt-1 mt-1 border-t border-slate-800">
                         <span className="flex items-center gap-1"><DollarSign size={10}/> Est. Cost:</span>

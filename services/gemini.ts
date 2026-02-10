@@ -33,6 +33,158 @@ export const enhancePrompt = async (
   }
 };
 
+export const generateSurrealPrompt = async (
+  inputs: {
+    subject: string;
+    transformation: string;
+    environment: string;
+    tone: string;
+    modifiers: string[];
+    enhancers: string[];
+  },
+  model: ModelType = ModelType.FLASH
+): Promise<string> => {
+  try {
+    const ai = getAI();
+    const promptText = `Generate a high-concept surreal art prompt based on this logic structure:
+    - CORE SUBJECT: ${inputs.subject}
+    - SYMBOLIC TRANSFORMATION: ${inputs.transformation}
+    - IMPOSSIBLE ENVIRONMENT: ${inputs.environment}
+    - EMOTIONAL TONE: ${inputs.tone}
+    - SURREAL MODIFIERS: ${inputs.modifiers.join(', ')}
+    - QUALITY ENHANCERS: ${inputs.enhancers.join(', ')}
+    
+    Style: Symbolic Surrealism, Metaphysical, Dream Logic.
+    Requirements: Hyper-detailed textures, paradoxical elements, high artistic value.
+    RETURN ONLY THE PROMPT. NO INTRO OR OUTRO.`;
+
+    const response = await ai.models.generateContent({
+      model: model,
+      contents: promptText,
+      config: { temperature: 0.9 }
+    });
+    if (response.usageMetadata) await incrementTokenUsage(response.usageMetadata.promptTokenCount, response.usageMetadata.candidatesTokenCount);
+    return response.text?.trim() || "";
+  } catch (error: any) {
+    handleApiError(error);
+    throw error;
+  }
+};
+
+export const generateLandscapePrompt = async (
+  inputs: {
+    environment: string;
+    biome: string;
+    atmosphere: string;
+    tone: string;
+    modifiers: string[];
+    enhancers: string[];
+  },
+  model: ModelType = ModelType.FLASH
+): Promise<string> => {
+  try {
+    const ai = getAI();
+    const promptText = `Generate an epic and beautiful landscape art prompt based on this logic structure:
+    - PRIMARY ENVIRONMENT: ${inputs.environment}
+    - BIOME & FLORA: ${inputs.biome}
+    - ATMOSPHERE & WEATHER: ${inputs.atmosphere}
+    - EMOTIONAL TONE: ${inputs.tone}
+    - LANDSCAPE MODIFIERS: ${inputs.modifiers.join(', ')}
+    - QUALITY ENHANCERS: ${inputs.enhancers.join(', ')}
+    
+    Style: Epic Landscape, Cinematic, High Fantasy, Ethereal Realism.
+    Requirements: Massive scale, intricate natural details, breath-taking lighting, professional composition.
+    RETURN ONLY THE PROMPT. NO INTRO OR OUTRO.`;
+
+    const response = await ai.models.generateContent({
+      model: model,
+      contents: promptText,
+      config: { temperature: 0.9 }
+    });
+    if (response.usageMetadata) await incrementTokenUsage(response.usageMetadata.promptTokenCount, response.usageMetadata.candidatesTokenCount);
+    return response.text?.trim() || "";
+  } catch (error: any) {
+    handleApiError(error);
+    throw error;
+  }
+};
+
+export const generateNaturePrompt = async (
+  inputs: {
+    species: string;
+    behavior: string;
+    habitat: string;
+    lighting: string;
+    modifiers: string[];
+    enhancers: string[];
+  },
+  model: ModelType = ModelType.FLASH
+): Promise<string> => {
+  try {
+    const ai = getAI();
+    const promptText = `Generate a superb nature and wildlife art prompt based on this logic structure:
+    - SPECIES: ${inputs.species}
+    - BEHAVIOR / ACTION: ${inputs.behavior}
+    - HABITAT / ENVIRONMENT: ${inputs.habitat}
+    - LIGHTING & WEATHER: ${inputs.lighting}
+    - WILDLIFE MODIFIERS: ${inputs.modifiers.join(', ')}
+    - QUALITY ENHANCERS: ${inputs.enhancers.join(', ')}
+    
+    Style: Professional Wildlife Photography, National Geographic style, High-speed action, BBC Earth aesthetic.
+    Requirements: Intricate textures (fur, feathers, scales), dynamic composition, sharp focus on the eye, naturalistic colors, high impact.
+    RETURN ONLY THE PROMPT. NO INTRO OR OUTRO.`;
+
+    const response = await ai.models.generateContent({
+      model: model,
+      contents: promptText,
+      config: { temperature: 0.9 }
+    });
+    if (response.usageMetadata) await incrementTokenUsage(response.usageMetadata.promptTokenCount, response.usageMetadata.candidatesTokenCount);
+    return response.text?.trim() || "";
+  } catch (error: any) {
+    handleApiError(error);
+    throw error;
+  }
+};
+
+export const generateSciFiPrompt = async (
+  inputs: {
+    subject: string;
+    action: string;
+    environment: string;
+    vibe: string;
+    modifiers: string[];
+    enhancers: string[];
+  },
+  model: ModelType = ModelType.FLASH
+): Promise<string> => {
+  try {
+    const ai = getAI();
+    const promptText = `Generate a superb epic sci-fi art prompt based on this logic structure:
+    - CORE SUBJECT: ${inputs.subject}
+    - ACTION / SCENE: ${inputs.action}
+    - ENVIRONMENT / PLANET: ${inputs.environment}
+    - VIBE / STYLE: ${inputs.vibe}
+    - SCI-FI MODIFIERS: ${inputs.modifiers.join(', ')}
+    - QUALITY ENHANCERS: ${inputs.enhancers.join(', ')}
+    
+    Style: Epic Sci-Fi Cinema, high-budget space opera aesthetic, Star Wars grit meets Star Trek sleekness.
+    Requirements: Massive scale, intricate mechanical greebles, advanced technology, cinematic lighting (JJ Abrams style flares), professional VFX quality.
+    RETURN ONLY THE PROMPT. NO INTRO OR OUTRO.`;
+
+    const response = await ai.models.generateContent({
+      model: model,
+      contents: promptText,
+      config: { temperature: 0.9 }
+    });
+    if (response.usageMetadata) await incrementTokenUsage(response.usageMetadata.promptTokenCount, response.usageMetadata.candidatesTokenCount);
+    return response.text?.trim() || "";
+  } catch (error: any) {
+    handleApiError(error);
+    throw error;
+  }
+};
+
 export const generateMusicVideoPlan = async (
   protagonistDescription: string, 
   keywords: string,

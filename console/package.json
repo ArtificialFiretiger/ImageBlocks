@@ -1,0 +1,12 @@
+
+{
+  "name": "promptforge-cli",
+  "version": "1.0.0",
+  "description": "Command line version of PromptForge for managing and generating AI prompts.",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {}
+}

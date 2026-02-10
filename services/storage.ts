@@ -213,12 +213,21 @@ export const clearSavedImages = async (): Promise<void> => {
 // --- Token Usage ---
 export const getTokenUsage = async (): Promise<TokenUsage> => {
   const userId = currentUserId || 'guest';
+  const defaultUsage = { input: 0, output: 0, total: 0 };
   try {
     const usageItems = await getItemsByType<any>('usage');
     const userUsage = usageItems.find(item => item.userId === userId);
-    return userUsage ? userUsage.payload : { input: 0, output: 0, total: 0 };
+    
+    if (userUsage && userUsage.payload) {
+        return {
+            input: Number(userUsage.payload.input) || 0,
+            output: Number(userUsage.payload.output) || 0,
+            total: Number(userUsage.payload.total) || 0
+        };
+    }
+    return defaultUsage;
   } catch (e) {
-    return { input: 0, output: 0, total: 0 };
+    return defaultUsage;
   }
 };
 
