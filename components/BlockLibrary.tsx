@@ -93,7 +93,7 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
   const checkIsActive = (prompt: string, content: string) => {
     if (!content.trim()) return false;
     const escapedContent = content.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(^|,\\s*)${escapedContent}(,\\s*|$)`, 'i');
+    const regex = new RegExp(`(^|(?:,|\\n)\\s*)${escapedContent}((?:,|\\n)\\s*|$)`, 'i');
     return regex.test(prompt);
   };
 

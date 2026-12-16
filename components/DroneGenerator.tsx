@@ -175,14 +175,35 @@ export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock }) =
 
   const constructPrompt = (data: { focus: string; movement?: string; altitude?: string; atmosphere?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.focus ? `FOCUS: ${data.focus}` : '',
-      data.movement ? `MOVEMENT: ${data.movement}` : '',
-      data.altitude ? `ALTITUDE: ${data.altitude}` : '',
-      data.atmosphere ? `ATMOSPHERE: ${data.atmosphere}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.focus) ? `FOCUS: ${cleanSpaces(data.focus)}` : '',
+      cleanSpaces(data.movement) ? `MOVEMENT: ${cleanSpaces(data.movement)}` : '',
+      cleanSpaces(data.altitude) ? `ALTITUDE: ${cleanSpaces(data.altitude)}` : '',
+      cleanSpaces(data.atmosphere) ? `ATMOSPHERE: ${cleanSpaces(data.atmosphere)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.focus) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 300);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -192,43 +213,24 @@ export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock }) =
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const nextInputs = {
+      focus: getRandom(SUGGESTIONS.focus),
+      movement: getRandom(SUGGESTIONS.movements),
+      altitude: getRandom(SUGGESTIONS.altitudes),
+      atmosphere: getRandom(SUGGESTIONS.atmospheres)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const selectedFocus = getRandom(SUGGESTIONS.focus);
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      const prompt = constructPrompt({
-        focus: selectedFocus,
-        movement: getRandom(SUGGESTIONS.movements),
-        altitude: getRandom(SUGGESTIONS.altitudes),
-        atmosphere: getRandom(SUGGESTIONS.atmospheres),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
-
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.focus) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -410,7 +412,7 @@ export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock }) =
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Computing Telemetry...' : 'Capture Realistic Flight'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {

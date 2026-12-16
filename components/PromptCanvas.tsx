@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus } from 'lucide-react';
 import { getHistory, clearHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts } from '../services/storage';
 import { SavedPrompt } from '../types';
-import { safeCopyToClipboard } from '../services/textUtils';
+import { formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface PromptCanvasProps {
   prompt: string;
@@ -53,8 +53,12 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   }, [showHistory, refreshTrigger]);
 
   const handleCopy = async () => {
-    if (!prompt.trim()) return;
-    const ok = await safeCopyToClipboard(prompt);
+    const formatted = formatPromptForCopy(prompt);
+    if (!formatted) return;
+    if (formatted !== prompt) {
+      setPrompt(formatted);
+    }
+    const ok = await safeCopyToClipboard(formatted, textareaRef.current);
     if (ok) {
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
@@ -62,17 +66,15 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   };
 
   const handleRestorePrompt = (item: SavedPrompt | string) => {
-    if (typeof item === 'string') {
-      setPrompt(item);
-    } else {
-      setPrompt(item.content);
-    }
+    const raw = typeof item === 'string' ? item : item.content;
+    setPrompt(formatPromptForCopy(raw));
   };
 
   const handleSavePrompt = async () => {
-    if (!prompt.trim()) return;
+    const formatted = formatPromptForCopy(prompt);
+    if (!formatted) return;
     try {
-      const newPrompt = await saveSavedPrompt(prompt);
+      const newPrompt = await saveSavedPrompt(formatted);
       setSavedPrompts(prev => [newPrompt, ...prev]);
       setActiveTab('saved');
       setShowHistory(true);

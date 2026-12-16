@@ -113,14 +113,35 @@ export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBl
 
   const constructPrompt = (data: { environment: string; biome?: string; atmosphere?: string; tone?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
-      data.biome ? `BIOME: ${data.biome}` : '',
-      data.atmosphere ? `ATMOSPHERE: ${data.atmosphere}` : '',
-      data.tone ? `TONE: ${data.tone}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.environment) ? `ENVIRONMENT: ${cleanSpaces(data.environment)}` : '',
+      cleanSpaces(data.biome) ? `BIOME: ${cleanSpaces(data.biome)}` : '',
+      cleanSpaces(data.atmosphere) ? `ATMOSPHERE: ${cleanSpaces(data.atmosphere)}` : '',
+      cleanSpaces(data.tone) ? `TONE: ${cleanSpaces(data.tone)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.environment) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 300);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -130,44 +151,25 @@ export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBl
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const numEnvironments = Math.floor(Math.random() * 2) + 1;
+    const nextInputs = {
+      environment: pickN(SUGGESTIONS.environments, numEnvironments).join(', '),
+      biome: getRandom(SUGGESTIONS.biomes),
+      atmosphere: getRandom(SUGGESTIONS.atmospheres),
+      tone: getRandom(SUGGESTIONS.tones)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const numEnvironments = Math.floor(Math.random() * 2) + 1; // Limit to 1-2 for realism
-      const selectedEnvironments = pickN(SUGGESTIONS.environments, numEnvironments).join(' transitioning into ');
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      const prompt = constructPrompt({
-        environment: selectedEnvironments,
-        biome: getRandom(SUGGESTIONS.biomes),
-        atmosphere: getRandom(SUGGESTIONS.atmospheres),
-        tone: getRandom(SUGGESTIONS.tones),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
-
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.environment) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -366,7 +368,7 @@ export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBl
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Synthesizing...' : 'Capture Single Frame'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {

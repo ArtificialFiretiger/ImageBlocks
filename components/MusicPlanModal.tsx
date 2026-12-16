@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { X, Copy, Check, Music, Clock, Film, Save, Loader2, ArrowRight } from 'lucide-react';
 import { MusicVideoPlan, MusicShot } from '../types';
 import { saveMusicPlan } from '../services/storage';
+import { safeCopyToClipboard } from '../services/textUtils';
 
 interface MusicPlanModalProps {
   isOpen: boolean;
@@ -18,10 +19,12 @@ export const MusicPlanModal: React.FC<MusicPlanModalProps> = ({ isOpen, onClose,
 
   if (!isOpen || !plan) return null;
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopy = async (text: string, id: string) => {
+    const ok = await safeCopyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    }
   };
 
   const handleSaveToVault = async () => {

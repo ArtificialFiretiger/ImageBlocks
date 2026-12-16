@@ -223,14 +223,35 @@ export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock 
 
   const constructPrompt = (data: { subject: string; transformation?: string; environment?: string; tone?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.subject ? `SUBJECT: ${data.subject}` : '',
-      data.transformation ? `TRANSFORMATION: ${data.transformation}` : '',
-      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
-      data.tone ? `TONE: ${data.tone}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.subject) ? `SUBJECT: ${cleanSpaces(data.subject)}` : '',
+      cleanSpaces(data.transformation) ? `TRANSFORMATION: ${cleanSpaces(data.transformation)}` : '',
+      cleanSpaces(data.environment) ? `ENVIRONMENT: ${cleanSpaces(data.environment)}` : '',
+      cleanSpaces(data.tone) ? `TONE: ${cleanSpaces(data.tone)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.subject) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 250);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -240,44 +261,25 @@ export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock 
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const numSubjects = Math.floor(Math.random() * 3) + 1;
+    const nextInputs = {
+      subject: pickN(SUGGESTIONS.subjects, numSubjects).join(', '),
+      transformation: getRandom(SUGGESTIONS.transformations),
+      environment: getRandom(SUGGESTIONS.environments),
+      tone: getRandom(SUGGESTIONS.tones)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const numSubjects = Math.floor(Math.random() * 3) + 1;
-      const selectedSubjects = pickN(SUGGESTIONS.subjects, numSubjects).join(', ');
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      const prompt = constructPrompt({
-        subject: selectedSubjects,
-        transformation: getRandom(SUGGESTIONS.transformations),
-        environment: getRandom(SUGGESTIONS.environments),
-        tone: getRandom(SUGGESTIONS.tones),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
-
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.subject) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 250);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -476,7 +478,7 @@ export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock 
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Synthesizing...' : 'Capture Single Dream'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {

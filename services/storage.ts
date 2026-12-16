@@ -1,5 +1,6 @@
 
 import { PromptBlock, GeneratedImage, SavedPrompt, SavedImage, CharacterSubBlock, SavedMusicPlan, MusicVideoPlan } from '../types';
+import { cleanSpaces, formatPromptForCopy } from './textUtils';
 
 const API_URL = "https://artificialfiretiger.com/db/api.php";
 const COLLECTION = "imageblocks";
@@ -158,16 +159,24 @@ export const uploadFile = async (file: File): Promise<string> => {
 // --- Blocks ---
 export const getBlocks = async (): Promise<PromptBlock[]> => {
   const items = await getItemsByType<PromptBlock>('block');
-  return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return items
+    .map((b) => ({
+      ...b,
+      title: cleanSpaces(b.title),
+      content: formatPromptForCopy(b.content),
+      tag: cleanSpaces(b.tag) || 'General',
+      subTag: b.subTag ? cleanSpaces(b.subTag) : undefined,
+    }))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 };
 
 export const saveBlock = async (data: Omit<PromptBlock, 'id' | 'createdAt'>): Promise<PromptBlock> => {
   const userId = getEffectiveUserId();
   const newBlock: PromptBlock = {
-    title: data.title.trim(),
-    content: data.content.trim(),
-    tag: data.tag.trim() || 'General',
-    subTag: data.subTag?.trim() || undefined,
+    title: cleanSpaces(data.title),
+    content: formatPromptForCopy(data.content),
+    tag: cleanSpaces(data.tag) || 'General',
+    subTag: data.subTag ? (cleanSpaces(data.subTag) || undefined) : undefined,
     isFavorite: !!data.isFavorite,
     userId,
     type: 'block',
@@ -194,10 +203,10 @@ export const updateBlock = async (id: string, data: Partial<PromptBlock>): Promi
 
   const updatedBlock: PromptBlock = {
     id,
-    title: data.title !== undefined ? data.title.trim() : existing?.title || '',
-    content: data.content !== undefined ? data.content.trim() : existing?.content || '',
-    tag: data.tag !== undefined ? data.tag.trim() : existing?.tag || 'General',
-    subTag: data.subTag !== undefined ? (data.subTag.trim() || undefined) : existing?.subTag,
+    title: data.title !== undefined ? cleanSpaces(data.title) : cleanSpaces(existing?.title || ''),
+    content: data.content !== undefined ? formatPromptForCopy(data.content) : formatPromptForCopy(existing?.content || ''),
+    tag: data.tag !== undefined ? (cleanSpaces(data.tag) || 'General') : (cleanSpaces(existing?.tag || '') || 'General'),
+    subTag: data.subTag !== undefined ? (cleanSpaces(data.subTag) || undefined) : existing?.subTag,
     isFavorite: data.isFavorite !== undefined ? data.isFavorite : existing?.isFavorite,
     createdAt: existing?.createdAt || Date.now(),
   };
@@ -230,13 +239,20 @@ export const deleteBlock = async (id: string): Promise<void> => {
 
 // --- Character Snippets ---
 export const getCharacterSnippets = async (): Promise<CharacterSubBlock[]> => {
-  return getItemsByType<CharacterSubBlock>('character_snippet');
+  const items = await getItemsByType<CharacterSubBlock>('character_snippet');
+  return items.map((s) => ({
+    ...s,
+    label: cleanSpaces(s.label),
+    text: cleanSpaces(s.text),
+  }));
 };
 
 export const saveCharacterSnippet = async (snippet: Omit<CharacterSubBlock, 'id'>): Promise<CharacterSubBlock> => {
   const userId = getEffectiveUserId();
   const newSnippet: CharacterSubBlock = {
     ...snippet,
+    label: cleanSpaces(snippet.label),
+    text: cleanSpaces(snippet.text),
     id: `cs_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
   };
 
@@ -258,15 +274,19 @@ export const deleteCharacterSnippet = async (id: string): Promise<void> => {
 
 // --- History (Recents) ---
 export const getHistory = async (): Promise<string[]> => {
-  const items = await getItemsByType<{ content: string, timestamp: number }>('history');
-  return items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).map(h => h.content);
+  const items = await getItemsByType<{ content: string, timestamp: number, id?: string }>('history');
+  return items
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+    .map(h => formatPromptForCopy(h.content))
+    .filter(Boolean);
 };
 
 export const saveHistory = async (content: string): Promise<void> => {
-  if (!content.trim()) return;
+  const cleanContent = formatPromptForCopy(content);
+  if (!cleanContent) return;
   const userId = getEffectiveUserId();
   const newHistory = {
-    content,
+    content: cleanContent,
     timestamp: Date.now(),
     type: 'history',
     userId,
@@ -315,14 +335,19 @@ export const deleteMusicPlan = async (id: string): Promise<void> => {
 // --- Saved Prompts ---
 export const getSavedPrompts = async (): Promise<SavedPrompt[]> => {
   const items = await getItemsByType<SavedPrompt>('saved_prompt');
-  return items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  return items
+    .map((p) => ({
+      ...p,
+      content: formatPromptForCopy(p.content),
+    }))
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 };
 
 export const saveSavedPrompt = async (content: string, imageUrl?: string): Promise<SavedPrompt> => {
   const userId = getEffectiveUserId();
   const newItem: SavedPrompt = {
     id: `ps_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-    content,
+    content: formatPromptForCopy(content),
     timestamp: Date.now(),
     imageUrl
   };

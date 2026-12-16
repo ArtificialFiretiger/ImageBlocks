@@ -243,14 +243,35 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
 
   const constructPrompt = (data: { species: string; behavior?: string; habitat?: string; lighting?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.species ? `SPECIES: ${data.species}` : '',
-      data.behavior ? `BEHAVIOR: ${data.behavior}` : '',
-      data.habitat ? `HABITAT: ${data.habitat}` : '',
-      data.lighting ? `LIGHTING: ${data.lighting}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.species) ? `SPECIES: ${cleanSpaces(data.species)}` : '',
+      cleanSpaces(data.behavior) ? `BEHAVIOR: ${cleanSpaces(data.behavior)}` : '',
+      cleanSpaces(data.habitat) ? `HABITAT: ${cleanSpaces(data.habitat)}` : '',
+      cleanSpaces(data.lighting) ? `LIGHTING: ${cleanSpaces(data.lighting)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.species) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 300);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -260,45 +281,25 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const group = getRandom(ECOLOGICAL_GROUPS);
+    const nextInputs = {
+      species: getRandom(group.species),
+      behavior: getRandom(group.behaviors),
+      habitat: getRandom(group.habitats),
+      lighting: getRandom(LIGHTING_SUGGESTIONS)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const group = getRandom(ECOLOGICAL_GROUPS);
-      const numSpecies = 1;
-      const selectedSpecies = pickN(group.species, numSpecies).join(', ');
-      
-      const prompt = constructPrompt({
-        species: selectedSpecies,
-        behavior: getRandom(group.behaviors),
-        habitat: getRandom(group.habitats),
-        lighting: getRandom(LIGHTING_SUGGESTIONS),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.species) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -507,7 +508,7 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Synthesizing...' : 'Capture Single Shot'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {

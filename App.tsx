@@ -12,7 +12,8 @@ import { BlockModal } from './components/BlockModal';
 import { PromptBlock, BlockFormData, ViewMode } from './types';
 import { getBlocks, saveBlock, updateBlock, deleteBlock, exportData, importData } from './services/storage';
 import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield } from 'lucide-react';
+import { formatPromptForCopy } from './services/textUtils';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -26,6 +27,16 @@ const App: React.FC = () => {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
+  const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleFallback = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail) setManualCopyText(detail);
+    };
+    window.addEventListener('promptforge-copy-fallback', handleFallback);
+    return () => window.removeEventListener('promptforge-copy-fallback', handleFallback);
+  }, []);
 
   const loadBlocks = useCallback(async () => {
     try {
@@ -70,11 +81,12 @@ const App: React.FC = () => {
   };
 
   const handleCanvasSaveAsBlock = () => {
-    if (!prompt.trim()) return;
+    const formatted = formatPromptForCopy(prompt);
+    if (!formatted) return;
     setEditingBlock(null);
     setModalInitialData({
-      title: prompt.trim().split(/[,.\n]/)[0].slice(0, 32) || 'Custom Snippet',
-      content: prompt.trim(),
+      title: formatted.split(/[,.\n]/)[0].slice(0, 32) || 'Custom Snippet',
+      content: formatted,
       tag: 'Custom',
       subTag: 'Canvas'
     });
@@ -97,17 +109,29 @@ const App: React.FC = () => {
     }
   };
 
+  const isStructuredBlock = (text: string) => /[:.;\n]|\s-\s/.test(text);
+
   const handleToggleBlock = useCallback((content: string) => {
     if (viewMode !== ViewMode.EDITOR) setViewMode(ViewMode.EDITOR);
+    const cleanContent = formatPromptForCopy(content);
+    if (!cleanContent) return;
     setPrompt((prev) => {
-      const escaped = content.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(^|,\\s*)${escaped}(,\\s*|$)`, 'i');
+      const escaped = cleanContent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(^|(?:,|\\n)\\s*)${escaped}((?:,|\\n)\\s*|$)`, 'i');
       if (regex.test(prev)) {
-        let next = prev.replace(regex, (m, p1, p2) => (p1?.includes(',') && p2?.includes(',') ? ', ' : ''));
-        return next.replace(/^,\s*/, '').replace(/,\s*$/, '').trim();
+        const next = prev.replace(regex, (m, p1, p2) => {
+          if (p1?.includes('\n') && p2?.includes('\n')) return '\n';
+          if (p1?.includes(',') && p2?.includes(',')) return ', ';
+          if (p1?.includes('\n') && p2) return '\n';
+          if (p2?.includes('\n') && p1) return '\n';
+          return '';
+        });
+        return formatPromptForCopy(next);
       } else {
-        const clean = prev.trim();
-        return clean ? (clean.endsWith(',') ? `${clean} ${content}` : `${clean}, ${content}`) : content;
+        const cleanPrev = formatPromptForCopy(prev);
+        if (!cleanPrev) return cleanContent;
+        const separator = isStructuredBlock(cleanPrev) || isStructuredBlock(cleanContent) ? '\n' : ', ';
+        return `${cleanPrev}${separator}${cleanContent}`;
       }
     });
   }, [viewMode]);
@@ -115,14 +139,27 @@ const App: React.FC = () => {
   const handleRandomizePrompt = useCallback(() => {
     if (blocks.length === 0) return;
     const tags = Array.from(new Set(blocks.map(b => b.tag)));
-    const newParts: string[] = [];
+    const sectionOutputs: string[] = [];
     tags.forEach(tag => {
       const sectionBlocks = blocks.filter(b => b.tag === tag);
       const targetCount = Math.floor(Math.random() * 3) + 3;
       const shuffled = [...sectionBlocks].sort(() => 0.5 - Math.random());
-      newParts.push(...shuffled.slice(0, Math.min(sectionBlocks.length, targetCount)).map(b => b.content));
+      const picked = shuffled
+        .slice(0, Math.min(sectionBlocks.length, targetCount))
+        .map(b => formatPromptForCopy(b.content))
+        .filter(Boolean);
+      if (picked.length > 0) {
+        const hasStructured = picked.some(isStructuredBlock);
+        sectionOutputs.push(picked.join(hasStructured ? '\n' : ', '));
+      }
     });
-    if (newParts.length > 0) setPrompt(prev => prev.trim() ? `${prev.trim()}, ${newParts.join(', ')}` : newParts.join(', '));
+    if (sectionOutputs.length > 0) {
+      const assembled = sectionOutputs.join('\n\n');
+      setPrompt(prev => {
+        const cleanPrev = formatPromptForCopy(prev);
+        return formatPromptForCopy(cleanPrev ? `${cleanPrev}\n\n${assembled}` : assembled);
+      });
+    }
   }, [blocks]);
 
   const handleCloseModal = () => { setIsModalOpen(false); setEditingBlock(null); setModalInitialData(null); };
@@ -224,6 +261,41 @@ const App: React.FC = () => {
         availableTags={availableTags} 
         blocks={blocks} 
       />
+
+      {manualCopyText !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-lg rounded-xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Copy size={16} className="text-indigo-400" />
+                Press Ctrl+C / Cmd+C to Copy
+              </h3>
+              <button
+                onClick={() => setManualCopyText(null)}
+                className="text-slate-400 hover:text-white transition-colors"
+                aria-label="Close copy dialog"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <textarea
+              readOnly
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              value={manualCopyText}
+              className="w-full h-44 bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 resize-none"
+            />
+            <div className="flex justify-end">
+              <button
+                onClick={() => setManualCopyText(null)}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -112,14 +112,35 @@ export const MarvelGenerator: React.FC<MarvelGeneratorProps> = ({ onSaveBlock })
 
   const constructPrompt = (data: { character: string; task?: string; environment?: string; atmosphere?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.character ? `CHARACTER: ${data.character}` : '',
-      data.task ? `TASK: ${data.task}` : '',
-      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
-      data.atmosphere ? `ATMOSPHERE: ${data.atmosphere}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.character) ? `CHARACTER: ${cleanSpaces(data.character)}` : '',
+      cleanSpaces(data.task) ? `TASK: ${cleanSpaces(data.task)}` : '',
+      cleanSpaces(data.environment) ? `ENVIRONMENT: ${cleanSpaces(data.environment)}` : '',
+      cleanSpaces(data.atmosphere) ? `ATMOSPHERE: ${cleanSpaces(data.atmosphere)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.character) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 300);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -129,41 +150,24 @@ export const MarvelGenerator: React.FC<MarvelGeneratorProps> = ({ onSaveBlock })
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const nextInputs = {
+      character: getRandom(SUGGESTIONS.characters),
+      task: getRandom(SUGGESTIONS.tasks),
+      environment: getRandom(SUGGESTIONS.environments),
+      atmosphere: getRandom(SUGGESTIONS.atmospheres)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        character: getRandom(SUGGESTIONS.characters),
-        task: getRandom(SUGGESTIONS.tasks),
-        environment: getRandom(SUGGESTIONS.environments),
-        atmosphere: getRandom(SUGGESTIONS.atmospheres),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.character) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -345,7 +349,7 @@ export const MarvelGenerator: React.FC<MarvelGeneratorProps> = ({ onSaveBlock })
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Synthesizing...' : 'Capture Grounded Hero'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {

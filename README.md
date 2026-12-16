@@ -48,6 +48,8 @@ The left navigation rail allows instant toggling between the core editor and spe
 - **Drone FPV Studio (`Navigation`)**: Aerial choreography, flight trajectories, camera gimbal pitches, and speed profiles.
 - **Marvel & Superhero Studio (`Shield`)**: Hero archetypes, comic-accurate suits, kinetic energy FX, and superpower signatures.
 
+Each generator outside the Editor features a **Randomize** button that selects random tags across every attribute category, highlights all selected tags in the interface, and automatically executes **Combine** to build the final prompt or schema. Clicking **Combine** manually assembles your currently highlighted tags at any time.
+
 ---
 
 ### 2. Central Prompt Canvas & Controls
@@ -56,7 +58,7 @@ The central workspace provides a responsive, distraction-free environment for dr
 
 - **Dynamic Auto-Resizing Textarea**: Expands seamlessly as prompts grow, maintaining clean readability with a monospace display font.
 - **Live Character & Word Telemetry**: Displays real-time character count and word density counters.
-- **1-Click Clipboard Copying (`Copy`)**: Instant copy-to-clipboard button with visual confirmation.
+- **1-Click Clipboard Copying (`Copy`)**: Uses native textarea selection copy (matching manual highlight + copy) with Clipboard API and auto-selected manual copy fallbacks, stripping any URL-encoded sequences (`%20`, `%2520`, `%3A`) and formatting text or JSON schemas cleanly.
 - **Canvas Save as Block (`BookmarkPlus`)**: Converts the current canvas text into a categorized, reusable Block in your library with one click.
 - **Save to Vault (`Save`)**: Bookmarks current prompt state into persistent storage.
 - **Activity & Vault Drawer (`History`)**: Quick access to saved prompts and recent compositions.
@@ -91,7 +93,7 @@ The Block Library provides an organized snippet repository for fast, iterative p
 
 ### 5. Creative Shuffling & Dice Randomizer (`Dices`)
 
-Breaks creative blocks by taking 3–5 random snippets from each category folder in the library and intelligently assembling them into a coherent, high-variance creative prompt.
+Breaks creative blocks by taking 3–5 random snippets from each category folder in the library and cleanly assembling them with structured line breaks for multi-clause blocks and comma separation for short tags.
 
 ---
 
@@ -196,8 +198,8 @@ Physical traits are grouped into 16 collapsible anatomical and aesthetic categor
 - Overall Appearance
 - **Alien & Extraterrestrial Anatomy** (Bioluminescent skin, reptilian scales, neural tentacles, chitinous carapace, etc.)
 
-### 6. Real-Time JSON Persona Schema
-Each time an attribute is chosen, it is immediately assembled into a clean, formatted, and copyable JSON Schema:
+### 6. Real-Time JSON Persona Schema, Randomize & Combine
+Each time an attribute is chosen—or when clicking **Randomize** (which selects and highlights random Genre, Role, Attire, Props, Physical Traits, and Visual Style tags) or **Combine**—it is immediately assembled into a clean, formatted, and copyable JSON Schema:
 ```json
 {
   "persona": {

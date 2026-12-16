@@ -21,7 +21,9 @@ import {
   Copy, 
   Tag, 
   Package, 
-  Code
+  Code,
+  Dices,
+  Sparkles
 } from 'lucide-react';
 import { getCharacterSnippets, saveCharacterSnippet, deleteCharacterSnippet } from '../services/storage';
 import { BlockFormData, CharacterSubBlock } from '../types';
@@ -192,6 +194,62 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     });
     setHasSaved(true);
     setTimeout(() => setHasSaved(false), 2500);
+  };
+
+  const [combinePulse, setCombinePulse] = useState(false);
+
+  const handleCombine = () => {
+    if (!activePrompt) return;
+    setHasSaved(false);
+    setIsCopied(false);
+    setCombinePulse(true);
+    setTimeout(() => setCombinePulse(false), 300);
+  };
+
+  const handleRandomizePersona = () => {
+    const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+    const pickN = <T,>(arr: T[], n: number): T[] => {
+      const shuffled = [...arr].sort(() => 0.5 - Math.random());
+      return shuffled.slice(0, Math.min(n, shuffled.length));
+    };
+
+    const pickedGenre = getRandom(DEFAULT_GENRES);
+    const genreRoles = Object.keys(GENRE_DATA_MAP[pickedGenre.text] || {});
+    const pickedRole = genreRoles.length > 0 ? getRandom(genreRoles) : '';
+    const roleData = pickedRole ? GENRE_DATA_MAP[pickedGenre.text]?.[pickedRole] : undefined;
+
+    const pickedOutfits = roleData?.outfits?.length
+      ? pickN(roleData.outfits, Math.min(roleData.outfits.length, Math.random() > 0.5 ? 2 : 1))
+      : [];
+    const pickedProps = roleData?.props?.length
+      ? pickN(roleData.props, Math.min(roleData.props.length, Math.random() > 0.5 ? 2 : 1))
+      : [];
+
+    const pickedTraits = pickN(DEFAULT_TRAITS, 3);
+    const pickedStyle = DEFAULT_STYLES.length > 0 ? getRandom(DEFAULT_STYLES).text : '';
+
+    setInputs({
+      genre: cleanSpaces(pickedGenre.text),
+      role: cleanSpaces(pickedRole),
+      attire: pickedOutfits.map(cleanSpaces).filter(Boolean).join(', '),
+      props: pickedProps.map(cleanSpaces).filter(Boolean).join(', '),
+      traits: pickedTraits.map(t => cleanSpaces(t.text)).filter(Boolean).join(', '),
+      environment: '',
+      style: cleanSpaces(pickedStyle)
+    });
+
+    setExpandedCategories(prev => {
+      const next = new Set(prev);
+      pickedTraits.forEach(t => {
+        if (t.category) next.add(t.category);
+      });
+      return next;
+    });
+
+    setHasSaved(false);
+    setIsCopied(false);
+    setCombinePulse(true);
+    setTimeout(() => setCombinePulse(false), 300);
   };
 
   const handleReset = () => {
@@ -412,26 +470,36 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
             </p>
           </div>
 
-          {activePrompt && (
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 flex items-center gap-1.5">
-                <Tag size={12} />
-                {activeKeywordChips.length} Attributes Active
-              </span>
-              <button
-                onClick={() => handleCopy()}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  isCopied
-                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
-                    : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md'
-                }`}
-                title="Copy JSON prompt to clipboard"
-              >
-                {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                {isCopied ? 'Copied!' : 'Copy JSON'}
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {activePrompt && (
+              <>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-950/80 border border-indigo-500/30 text-indigo-300 flex items-center gap-1.5">
+                  <Tag size={12} />
+                  {activeKeywordChips.length} Attributes Active
+                </span>
+                <button
+                  onClick={() => handleCopy()}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    isCopied
+                      ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
+                      : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md'
+                  }`}
+                  title="Copy JSON prompt to clipboard"
+                >
+                  {isCopied ? <Check size={14} /> : <Copy size={14} />}
+                  {isCopied ? 'Copied!' : 'Copy JSON'}
+                </button>
+              </>
+            )}
+            <button
+              onClick={handleRandomizePersona}
+              className="p-2.5 px-3 bg-slate-900 border border-slate-800 text-indigo-400 hover:text-white hover:border-indigo-500/50 rounded-xl transition-all shadow-xl active:scale-95 flex items-center gap-2"
+              title="Randomize tags & combine Persona JSON"
+            >
+              <Dices size={18} />
+              <span className="text-xs font-bold hidden sm:inline">Randomize</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -637,8 +705,22 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                 </div>
               </div>
 
-              {/* Action Button: Reset */}
-              <div className="flex justify-end pt-4 border-t border-slate-800/80">
+              {/* Action Buttons: Combine & Reset */}
+              <div className="flex gap-3 pt-4 border-t border-slate-800/80">
+                <button
+                  onClick={handleCombine}
+                  disabled={!activePrompt}
+                  className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all shadow-xl ${
+                    !activePrompt
+                      ? 'bg-slate-800 text-slate-600 cursor-not-allowed'
+                      : combinePulse
+                        ? 'bg-indigo-500 text-white scale-[1.01]'
+                        : 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white hover:scale-[1.01] active:scale-95'
+                  }`}
+                >
+                  <Sparkles size={16} />
+                  Combine
+                </button>
                 <button 
                   onClick={handleReset} 
                   className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700 hover:border-slate-600 transition-colors flex items-center justify-center gap-2 text-xs font-bold shadow"

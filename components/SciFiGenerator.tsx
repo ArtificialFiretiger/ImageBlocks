@@ -123,14 +123,35 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
 
   const constructPrompt = (data: { subject: string; action?: string; environment?: string; vibe?: string; modifiers?: string[]; enhancers?: string[] }) => {
     const parts = [
-      data.subject ? `SUBJECT: ${data.subject}` : '',
-      data.action ? `ACTION: ${data.action}` : '',
-      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
-      data.vibe ? `VIBE: ${data.vibe}` : '',
-      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
-      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+      cleanSpaces(data.subject) ? `SUBJECT: ${cleanSpaces(data.subject)}` : '',
+      cleanSpaces(data.action) ? `ACTION: ${cleanSpaces(data.action)}` : '',
+      cleanSpaces(data.environment) ? `ENVIRONMENT: ${cleanSpaces(data.environment)}` : '',
+      cleanSpaces(data.vibe) ? `VIBE: ${cleanSpaces(data.vibe)}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.map(cleanSpaces).filter(Boolean).join(', ')}` : '',
     ].filter(Boolean);
-    return parts.join(' - ');
+    return cleanSpaces(parts.join(' - '));
+  };
+
+  const runCombine = (
+    targetInputs: typeof inputs,
+    targetModifiers: Set<string>,
+    targetEnhancers: Set<string>
+  ) => {
+    if (!targetInputs.subject) return;
+    setIsGenerating(true);
+    setHasSaved(false);
+    setIsCopied(false);
+
+    setTimeout(() => {
+      const prompt = constructPrompt({
+        ...targetInputs,
+        modifiers: Array.from(targetModifiers),
+        enhancers: Array.from(targetEnhancers)
+      });
+      setResult(prompt);
+      setIsGenerating(false);
+    }, 300);
   };
 
   const handleRandomizeAndGenerate = () => {
@@ -140,44 +161,25 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
       return shuffled.slice(0, n);
     };
 
-    setIsGenerating(true);
-    setResult('');
-    setHasSaved(false);
-    setIsCopied(false);
+    const numSubjects = Math.floor(Math.random() * 3) + 1;
+    const nextInputs = {
+      subject: pickN(SUGGESTIONS.subjects, numSubjects).join(', '),
+      action: getRandom(SUGGESTIONS.actions),
+      environment: getRandom(SUGGESTIONS.environments),
+      vibe: getRandom(SUGGESTIONS.vibes)
+    };
+    const nextModifiers = new Set(pickN(MODIFIERS, 4));
+    const nextEnhancers = new Set(pickN(ENHANCERS, 3));
 
-    setTimeout(() => {
-      const numSubjects = Math.floor(Math.random() * 3) + 1;
-      const selectedSubjects = pickN(SUGGESTIONS.subjects, numSubjects).join(', ');
+    setInputs(nextInputs);
+    setSelectedModifiers(nextModifiers);
+    setSelectedEnhancers(nextEnhancers);
 
-      const prompt = constructPrompt({
-        subject: selectedSubjects,
-        action: getRandom(SUGGESTIONS.actions),
-        environment: getRandom(SUGGESTIONS.environments),
-        vibe: getRandom(SUGGESTIONS.vibes),
-        modifiers: pickN(MODIFIERS, 4),
-        enhancers: pickN(ENHANCERS, 3)
-      });
-
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(nextInputs, nextModifiers, nextEnhancers);
   };
 
   const handleGenerate = () => {
-    if (!inputs.subject) return;
-    setIsGenerating(true);
-    setHasSaved(false);
-    setIsCopied(false);
-    
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...inputs,
-        modifiers: Array.from(selectedModifiers),
-        enhancers: Array.from(selectedEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
+    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -376,7 +378,7 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
                   }`}
                 >
                   {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Synthesizing...' : 'Capture Single Shot'}
+                  {isGenerating ? 'Combining...' : 'Combine'}
                 </button>
                 <button 
                   onClick={() => {
