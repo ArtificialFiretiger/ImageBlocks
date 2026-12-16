@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { PromptBlock } from '../types';
+import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
 import { Plus, Search, Trash2, Edit2, Check, X, Folder, FolderOpen, ChevronRight, ChevronDown, SlidersHorizontal, Download, Upload, Copy, Heart } from 'lucide-react';
 
 interface BlockLibraryProps {
@@ -96,11 +97,13 @@ export const BlockLibrary: React.FC<BlockLibraryProps> = ({
     return regex.test(prompt);
   };
 
-  const handleCopyToClipboard = (e: React.MouseEvent, text: string, id: string) => {
+  const handleCopyToClipboard = async (e: React.MouseEvent, text: string, id: string) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1500);
+    const ok = await safeCopyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1500);
+    }
   };
 
   const renderBlockItem = (block: PromptBlock) => {

@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PromptForge</title>
+    <title>Image Block Prompts</title>
+    <meta name="description" content="A pure front-end modular prompt engineering suite to organize, compose, and assemble prompts with block libraries, 400-role persona synthesis, and specialized studio generators." />
+    <meta property="og:title" content="Image Block Prompts" />
+    <meta property="og:description" content="A pure front-end modular prompt engineering suite to organize, compose, and assemble prompts with block libraries, 400-role persona synthesis, and specialized studio generators." />
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -54,7 +57,6 @@
     "react": "https://aistudiocdn.com/react@^19.2.0",
     "react/": "https://aistudiocdn.com/react@^19.2.0/",
     "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0",
     "express": "https://aistudiocdn.com/express@^5.1.0",
     "cors": "https://aistudiocdn.com/cors@^2.8.5",
     "mysql2/": "https://aistudiocdn.com/mysql2@^3.15.3/",
@@ -65,8 +67,10 @@
   }
 }
 </script>
+<link rel="stylesheet" href="/index.css">
 </head>
   <body>
     <div id="root"></div>
-  </body>
+  <script type="module" src="/index.tsx"></script>
+</body>
 </html>

@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Sparkles, Save, RotateCcw, Rocket, Zap, Eye, Layers, Loader2, Check, Send, Box, Dices, Copy, List, Radio, Globe, Cpu, Component } from 'lucide-react';
 import { BlockFormData } from '../types';
+import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
 
 interface SciFiGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
@@ -12,6 +13,8 @@ const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const SUGGESTIONS = {
   subjects: [
     'Imperial Star Destroyer', 'Millennium Falcon-class light freighter', 'Sleek Federation starship',
+    'Grey extraterrestrial ambassador', 'Chitinous xenomorph predator', 'Reptilian Draco imperial emissary',
+    'Silicon-based crystalline lifeform', 'Insectoid hive swarm broodmother', 'Deep-space psionic cephalopod entity',
     'Ancient monolith hovering over dunes', 'Gargantuan Dyson sphere', 'Cybernetic alien hive queen',
     'Advanced battle droid battalion', 'Rogue bounty hunter with chrome plating', 'Experimental warp-drive core',
     'Orbital defense platform', 'Nanotech-infused space suit', 'Intergalactic council chamber',
@@ -72,7 +75,6 @@ const ENHANCERS = [
 ];
 
 export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) => {
-  const [batchSize, setBatchSize] = useState(20);
   const [inputs, setInputs] = useState({
     subject: '',
     action: '',
@@ -85,8 +87,6 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-
-  const isBatch = useMemo(() => result.includes('videos[1]'), [result]);
 
   const toggleInputChip = (field: keyof typeof inputs, value: string) => {
     setInputs(prev => {
@@ -121,11 +121,19 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
     });
   };
 
-  const constructPrompt = (idx: number, data: any) => {
-    return `videos[${idx}] = \`- SUBJECT: ${data.subject} - ACTION: ${data.action} - ENVIRONMENT: ${data.environment} - VIBE: ${data.vibe} - MODIFIERS: ${data.modifiers.join(', ')} - ENHANCERS: ${data.enhancers.join(', ')}\`;`;
+  const constructPrompt = (data: { subject: string; action?: string; environment?: string; vibe?: string; modifiers?: string[]; enhancers?: string[] }) => {
+    const parts = [
+      data.subject ? `SUBJECT: ${data.subject}` : '',
+      data.action ? `ACTION: ${data.action}` : '',
+      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
+      data.vibe ? `VIBE: ${data.vibe}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+    ].filter(Boolean);
+    return parts.join(' - ');
   };
 
-  const handleRandomizeAndGenerateBatch = () => {
+  const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
     const pickN = <T,>(arr: T[], n: number): T[] => {
       const shuffled = [...arr].sort(() => 0.5 - Math.random());
@@ -138,23 +146,21 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
     setIsCopied(false);
 
     setTimeout(() => {
-      const batchLines = Array.from({ length: batchSize }).map((_, i) => {
-        const numSubjects = Math.floor(Math.random() * 3) + 1;
-        const selectedSubjects = pickN(SUGGESTIONS.subjects, numSubjects).join(', ');
+      const numSubjects = Math.floor(Math.random() * 3) + 1;
+      const selectedSubjects = pickN(SUGGESTIONS.subjects, numSubjects).join(', ');
 
-        return constructPrompt(i, {
-          subject: selectedSubjects,
-          action: getRandom(SUGGESTIONS.actions),
-          environment: getRandom(SUGGESTIONS.environments),
-          vibe: getRandom(SUGGESTIONS.vibes),
-          modifiers: pickN(MODIFIERS, 4),
-          enhancers: pickN(ENHANCERS, 3)
-        });
+      const prompt = constructPrompt({
+        subject: selectedSubjects,
+        action: getRandom(SUGGESTIONS.actions),
+        environment: getRandom(SUGGESTIONS.environments),
+        vibe: getRandom(SUGGESTIONS.vibes),
+        modifiers: pickN(MODIFIERS, 4),
+        enhancers: pickN(ENHANCERS, 3)
       });
 
-      setResult(batchLines.join('\n'));
+      setResult(prompt);
       setIsGenerating(false);
-    }, 400);
+    }, 300);
   };
 
   const handleGenerate = () => {
@@ -164,7 +170,7 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
     setIsCopied(false);
     
     setTimeout(() => {
-      const prompt = constructPrompt(0, {
+      const prompt = constructPrompt({
         ...inputs,
         modifiers: Array.from(selectedModifiers),
         enhancers: Array.from(selectedEnhancers)
@@ -174,20 +180,22 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
     }, 300);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!result) return;
-    navigator.clipboard.writeText(result);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    const ok = await safeCopyToClipboard(result);
+    if (ok) {
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    }
   };
 
   const handleSave = () => {
     if (!result) return;
     onSaveBlock({
-      title: isBatch ? `Sci-Fi Batch: Cinematic Engagements` : `Sci-Fi: ${inputs.subject}`,
+      title: `Sci-Fi: ${inputs.subject || 'Cinematic Action'}`,
       content: result,
       tag: 'Sci-Fi',
-      subTag: isBatch ? 'Batch' : 'Cinematic'
+      subTag: 'Cinematic'
     });
     setHasSaved(true);
   };
@@ -225,22 +233,14 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
             <p className="text-slate-400 text-sm">Instant Cinematic Logic. Fleet engagement synthesis.</p>
           </div>
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 p-2 px-4 rounded-xl shadow-lg">
-                <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest whitespace-nowrap">Count: {batchSize}</label>
-                <input 
-                  type="range" min="1" max="50" value={batchSize} 
-                  onChange={(e) => setBatchSize(parseInt(e.target.value))}
-                  className="accent-blue-500 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer w-24"
-                />
-            </div>
             <button
-              onClick={handleRandomizeAndGenerateBatch}
+              onClick={handleRandomizeAndGenerate}
               disabled={isGenerating}
-              className={`p-3 bg-slate-900 border border-slate-800 text-blue-400 hover:text-white hover:border-blue-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
-              title={`Generate ${batchSize} Programmatic Sci-Fi Shots`}
+              className={`p-3 bg-slate-900 border border-slate-800 text-blue-400 hover:text-white hover:border-blue-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative flex items-center gap-2 ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+              title="Randomize & Generate Prompt"
             >
-              {isGenerating ? <Loader2 size={24} className="animate-spin" /> : <Dices size={24} />}
-              <span className="absolute -top-2 -right-2 bg-blue-600 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black shadow-lg group-hover:scale-110 transition-transform">{batchSize}x</span>
+              {isGenerating ? <Loader2 size={20} className="animate-spin" /> : <Dices size={20} />}
+              <span className="text-xs font-bold hidden sm:inline">Randomize</span>
             </button>
           </div>
         </div>
@@ -398,7 +398,7 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
               <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50 backdrop-blur-md">
                 <span className="text-[10px] font-black uppercase tracking-widest text-blue-400 flex items-center gap-2">
                   <List size={14} />
-                  {isBatch ? 'Sci-Fi Batch Block' : 'Single Shot Block'}
+                  Generated Prompt
                 </span>
                 {result && (
                   <div className="flex items-center gap-2">
@@ -411,7 +411,7 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
                       }`}
                     >
                       {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                      {isCopied ? 'Copied Block' : 'Copy All'}
+                      {isCopied ? 'Copied' : 'Copy Prompt'}
                     </button>
                     <button 
                       onClick={handleSave} 

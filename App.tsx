@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { BlockLibrary } from './components/BlockLibrary';
 import { PromptCanvas } from './components/PromptCanvas';
@@ -10,86 +9,23 @@ import { SciFiGenerator } from './components/SciFiGenerator';
 import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
 import { BlockModal } from './components/BlockModal';
-import { AnalysisModal } from './components/AnalysisModal';
-import { MusicPlanModal } from './components/MusicPlanModal';
-import { LandingPage } from './components/LandingPage';
-import { PromptBlock, BlockFormData, GoogleUser, ViewMode, ModelType, MusicVideoPlan, SavedMusicPlan } from './types';
-import { getBlocks, saveBlock, updateBlock, deleteBlock, saveHistory, exportData, importData, setStorageUser } from './services/storage';
-import { enhancePrompt, analyzePromptForBlocks, generateActionScript, generateMusicVideoPlan } from './services/gemini';
+import { PromptBlock, BlockFormData, ViewMode } from './types';
+import { getBlocks, saveBlock, updateBlock, deleteBlock, exportData, importData } from './services/storage';
 import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
 import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield } from 'lucide-react';
-
-const parseJwt = (token: string) => {
-  try {
-    return JSON.parse(atob(token.split('.')[1]));
-  } catch (e) {
-    return null;
-  }
-};
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
   const [prompt, setPrompt] = useState<string>('');
-  const [uploadedImage, setUploadedImage] = useState<string | null>(null);
-  const [user, setUser] = useState<GoogleUser | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(ViewMode.EDITOR);
-  const [selectedModel, setSelectedModel] = useState<ModelType>(ModelType.FLASH);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState<PromptBlock | null>(null);
   const [modalInitialData, setModalInitialData] = useState<BlockFormData | null>(null);
-  
-  const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
-  const [analysisSuggestions, setAnalysisSuggestions] = useState<BlockFormData[]>([]);
-
-  const [isMusicPlanOpen, setIsMusicPlanOpen] = useState(false);
-  const [musicPlan, setMusicPlan] = useState<MusicVideoPlan | null>(null);
   const [refreshHistoryTrigger, setRefreshHistoryTrigger] = useState(0);
 
-  const [isEnhancing, setIsEnhancing] = useState(false);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [isActioning, setIsActioning] = useState(false);
-  const [isMusicGenerating, setIsMusicGenerating] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
-
-  useEffect(() => {
-    const initializeGoogle = () => {
-      if (window.google?.accounts?.id) {
-        window.google.accounts.id.initialize({
-          client_id: '842569507096-dsljncbsrlvs9vinj73ls1173hf07h9l.apps.googleusercontent.com', 
-          auto_select: false,
-          callback: (response: any) => {
-            const profile = parseJwt(response.credential);
-            if (profile) {
-              const newUser = {
-                name: profile.name, email: profile.email, picture: profile.picture, sub: profile.sub
-              };
-              setStorageUser(newUser.sub);
-              setUser(newUser);
-            }
-          }
-        });
-        const btnContainer = document.getElementById('google-btn-landing');
-        if (btnContainer && !user) {
-            window.google.accounts.id.renderButton(btnContainer, { theme: 'filled_black', size: 'large', shape: 'pill' });
-        }
-      }
-    };
-    const interval = setInterval(() => {
-      if (window.google?.accounts?.id) { initializeGoogle(); clearInterval(interval); }
-    }, 100);
-    return () => clearInterval(interval);
-  }, [user]);
-
-  const handleLogout = () => { setStorageUser(null); setUser(null); };
-  const handleMockLogin = () => {
-    const newUser = {
-      name: "Local User", email: "local@browser.storage", picture: "https://ui-avatars.com/api/?name=Local+User&background=6366f1&color=fff", sub: "local-id"
-    };
-    setStorageUser(newUser.sub);
-    setUser(newUser);
-  };
 
   const loadBlocks = useCallback(async () => {
     try {
@@ -103,23 +39,46 @@ const App: React.FC = () => {
         }
         setBlocks(seededBlocks);
         setIsSeeding(false);
-      } else { setBlocks(data); }
-    } catch (e) { console.error("Failed to load blocks", e); }
+      } else { 
+        setBlocks(data); 
+      }
+    } catch (e) { 
+      console.error("Failed to load blocks", e); 
+    }
   }, [isSeeding]);
 
-  useEffect(() => { if (user) loadBlocks(); }, [user, loadBlocks]);
+  useEffect(() => {
+    loadBlocks();
+  }, [loadBlocks]);
 
   const availableTags = useMemo(() => Array.from(new Set(blocks.map(b => b.tag))).sort(), [blocks]);
 
   const handleSaveBlock = async (data: BlockFormData) => {
-    if (editingBlock) {
-      const updated = await updateBlock(editingBlock.id, data);
-      setBlocks(prev => prev.map(b => b.id === updated.id ? updated : b));
-    } else {
-      const newBlock = await saveBlock(data);
-      setBlocks(prev => [newBlock, ...prev]);
+    try {
+      if (editingBlock) {
+        const updated = await updateBlock(editingBlock.id, data);
+        setBlocks(prev => prev.map(b => b.id === updated.id ? { ...b, ...updated } : b));
+      } else {
+        const newBlock = await saveBlock(data);
+        setBlocks(prev => [newBlock, ...prev.filter(b => b.id !== newBlock.id)]);
+      }
+    } catch (err) {
+      console.error("Error saving block:", err);
+    } finally {
+      handleCloseModal();
     }
-    handleCloseModal();
+  };
+
+  const handleCanvasSaveAsBlock = () => {
+    if (!prompt.trim()) return;
+    setEditingBlock(null);
+    setModalInitialData({
+      title: prompt.trim().split(/[,.\n]/)[0].slice(0, 32) || 'Custom Snippet',
+      content: prompt.trim(),
+      tag: 'Custom',
+      subTag: 'Canvas'
+    });
+    setIsModalOpen(true);
   };
 
   const handleDeleteBlock = async (id: string) => {
@@ -153,50 +112,6 @@ const App: React.FC = () => {
     });
   }, [viewMode]);
 
-  const handleEnhance = async () => {
-    setIsEnhancing(true);
-    try {
-      const enhanced = await enhancePrompt(prompt, selectedModel, uploadedImage || undefined);
-      setPrompt(enhanced);
-      await saveHistory(enhanced);
-    } finally { setIsEnhancing(false); }
-  };
-
-  const handleAction = async () => {
-    setIsActioning(true);
-    try {
-      const scripted = await generateActionScript(prompt, selectedModel);
-      setPrompt(scripted);
-      await saveHistory(scripted);
-    } finally { setIsActioning(false); }
-  };
-
-  const handleMusicCreate = async (keywords: string) => {
-    setIsMusicGenerating(true);
-    // Inject default camera movements for cinematic variety
-    const cameraMovements = DEFAULT_CAMERA_BLOCKS.map(b => `${b.title}: ${b.content}`);
-    try {
-      const plan = await generateMusicVideoPlan(prompt, keywords, cameraMovements, selectedModel);
-      setMusicPlan(plan);
-      setIsMusicPlanOpen(true);
-      await saveHistory(`Music Video Plan: ${plan.title}`);
-    } finally { setIsMusicGenerating(false); }
-  };
-
-  const handleAnalyze = async () => {
-    setIsAnalyzing(true);
-    try {
-      const results = await analyzePromptForBlocks(prompt, selectedModel);
-      setAnalysisSuggestions(results);
-      setIsAnalysisModalOpen(true);
-    } finally { setIsAnalyzing(false); }
-  };
-
-  const handleLoadMusicPlan = (plan: SavedMusicPlan) => {
-    setMusicPlan(plan);
-    setIsMusicPlanOpen(true);
-  };
-
   const handleRandomizePrompt = useCallback(() => {
     if (blocks.length === 0) return;
     const tags = Array.from(new Set(blocks.map(b => b.tag)));
@@ -211,8 +126,6 @@ const App: React.FC = () => {
   }, [blocks]);
 
   const handleCloseModal = () => { setIsModalOpen(false); setEditingBlock(null); setModalInitialData(null); };
-
-  if (!user) return <LandingPage onMockLogin={handleMockLogin} />;
 
   return (
     <div className="flex h-screen w-full bg-slate-950 text-slate-200 overflow-hidden font-sans">
@@ -253,9 +166,20 @@ const App: React.FC = () => {
                 </button>
               </div>
            </div>
-           <BlockLibrary blocks={blocks} currentPrompt={prompt} onSelect={handleToggleBlock} onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }} onDelete={handleDeleteBlock} onToggleFavorite={handleToggleFavorite} onAddNew={() => setIsModalOpen(true)} onClose={() => setIsSidebarOpen(false)} onExport={exportData} onImport={async (file: File) => {
-              try { const text = await file.text(); await importData(text); await loadBlocks(); } catch (e) { alert("Import failed."); }
-            }} />
+           <BlockLibrary 
+             blocks={blocks} 
+             currentPrompt={prompt} 
+             onSelect={handleToggleBlock} 
+             onEdit={(b) => { setEditingBlock(b); setIsModalOpen(true); }} 
+             onDelete={handleDeleteBlock} 
+             onToggleFavorite={handleToggleFavorite} 
+             onAddNew={() => setIsModalOpen(true)} 
+             onClose={() => setIsSidebarOpen(false)} 
+             onExport={exportData} 
+             onImport={async (file: File) => {
+               try { const text = await file.text(); await importData(text); await loadBlocks(); } catch (e) { alert("Import failed."); }
+             }} 
+           />
         </div>
       </div>
       
@@ -270,23 +194,8 @@ const App: React.FC = () => {
           <PromptCanvas 
             prompt={prompt} 
             setPrompt={setPrompt} 
-            uploadedImage={uploadedImage} 
-            setUploadedImage={setUploadedImage} 
-            onEnhance={handleEnhance} 
-            onAnalyze={handleAnalyze} 
-            onAction={handleAction} 
-            onMusic={handleMusicCreate} 
             onRandomize={handleRandomizePrompt} 
-            isEnhancing={isEnhancing} 
-            isAnalyzing={isAnalyzing} 
-            isActioning={isActioning} 
-            isMusicGenerating={isMusicGenerating} 
-            user={user} 
-            onLogout={handleLogout} 
-            onMockLogin={handleMockLogin} 
-            selectedModel={selectedModel} 
-            onModelChange={setSelectedModel} 
-            onLoadMusicPlan={handleLoadMusicPlan}
+            onSaveAsBlock={handleCanvasSaveAsBlock}
             refreshTrigger={refreshHistoryTrigger}
           />
         ) : viewMode === ViewMode.CHARACTER_GEN ? (
@@ -306,13 +215,14 @@ const App: React.FC = () => {
         )}
       </div>
 
-      <BlockModal isOpen={isModalOpen} onClose={handleCloseModal} onSave={handleSaveBlock} editingBlock={editingBlock} initialData={modalInitialData} availableTags={availableTags} blocks={blocks} />
-      <AnalysisModal isOpen={isAnalysisModalOpen} onClose={() => setIsAnalysisModalOpen(false)} suggestions={analysisSuggestions} onSave={async (bs) => { for (const b of bs) await saveBlock(b); loadBlocks(); setIsAnalysisModalOpen(false); }} />
-      <MusicPlanModal 
-        isOpen={isMusicPlanOpen} 
-        onClose={() => setIsMusicPlanOpen(false)} 
-        plan={musicPlan} 
-        onSaveSuccess={() => setRefreshHistoryTrigger(t => t + 1)}
+      <BlockModal 
+        isOpen={isModalOpen} 
+        onClose={handleCloseModal} 
+        onSave={handleSaveBlock} 
+        editingBlock={editingBlock} 
+        initialData={modalInitialData} 
+        availableTags={availableTags} 
+        blocks={blocks} 
       />
     </div>
   );

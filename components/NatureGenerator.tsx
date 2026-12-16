@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Sparkles, Save, RotateCcw, Rabbit, Wind, Eye, Zap, Layers, Loader2, Check, Send, Box, Dices, Copy, List, Sun, Waves, TreePine, Snowflake, Anchor } from 'lucide-react';
 import { BlockFormData } from '../types';
+import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
 
 interface NatureGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
@@ -194,7 +195,6 @@ const ENHANCERS = [
 ];
 
 export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock }) => {
-  const [batchSize, setBatchSize] = useState(20);
   const [inputs, setInputs] = useState({
     species: '',
     behavior: '',
@@ -207,8 +207,6 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-
-  const isBatch = useMemo(() => result.includes('videos[1]'), [result]);
 
   const toggleInputChip = (field: keyof typeof inputs, value: string) => {
     setInputs(prev => {
@@ -243,11 +241,19 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     });
   };
 
-  const constructPrompt = (idx: number, data: any) => {
-    return `videos[${idx}] = \`- SPECIES: ${data.species} - BEHAVIOR: ${data.behavior} - HABITAT: ${data.habitat} - LIGHTING: ${data.lighting} - MODIFIERS: ${data.modifiers.join(', ')} - ENHANCERS: ${data.enhancers.join(', ')}\`;`;
+  const constructPrompt = (data: { species: string; behavior?: string; habitat?: string; lighting?: string; modifiers?: string[]; enhancers?: string[] }) => {
+    const parts = [
+      data.species ? `SPECIES: ${data.species}` : '',
+      data.behavior ? `BEHAVIOR: ${data.behavior}` : '',
+      data.habitat ? `HABITAT: ${data.habitat}` : '',
+      data.lighting ? `LIGHTING: ${data.lighting}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+    ].filter(Boolean);
+    return parts.join(' - ');
   };
 
-  const handleRandomizeAndGenerateBatch = () => {
+  const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
     const pickN = <T,>(arr: T[], n: number): T[] => {
       const shuffled = [...arr].sort(() => 0.5 - Math.random());
@@ -260,24 +266,22 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     setIsCopied(false);
 
     setTimeout(() => {
-      const batchLines = Array.from({ length: batchSize }).map((_, i) => {
-        const group = getRandom(ECOLOGICAL_GROUPS);
-        const numSpecies = 1;
-        const selectedSpecies = pickN(group.species, numSpecies).join(', ');
-        
-        return constructPrompt(i, {
-          species: selectedSpecies,
-          behavior: getRandom(group.behaviors),
-          habitat: getRandom(group.habitats),
-          lighting: getRandom(LIGHTING_SUGGESTIONS),
-          modifiers: pickN(MODIFIERS, 4),
-          enhancers: pickN(ENHANCERS, 3)
-        });
+      const group = getRandom(ECOLOGICAL_GROUPS);
+      const numSpecies = 1;
+      const selectedSpecies = pickN(group.species, numSpecies).join(', ');
+      
+      const prompt = constructPrompt({
+        species: selectedSpecies,
+        behavior: getRandom(group.behaviors),
+        habitat: getRandom(group.habitats),
+        lighting: getRandom(LIGHTING_SUGGESTIONS),
+        modifiers: pickN(MODIFIERS, 4),
+        enhancers: pickN(ENHANCERS, 3)
       });
 
-      setResult(batchLines.join('\n'));
+      setResult(prompt);
       setIsGenerating(false);
-    }, 400);
+    }, 300);
   };
 
   const handleGenerate = () => {
@@ -287,7 +291,7 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     setIsCopied(false);
     
     setTimeout(() => {
-      const prompt = constructPrompt(0, {
+      const prompt = constructPrompt({
         ...inputs,
         modifiers: Array.from(selectedModifiers),
         enhancers: Array.from(selectedEnhancers)
@@ -297,20 +301,22 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     }, 300);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!result) return;
-    navigator.clipboard.writeText(result);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    const ok = await safeCopyToClipboard(result);
+    if (ok) {
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    }
   };
 
   const handleSave = () => {
     if (!result) return;
     onSaveBlock({
-      title: isBatch ? `Nature Batch: Multiple Species` : `Nature: ${inputs.species.split('(')[0].trim()}`,
+      title: `Nature: ${inputs.species.split('(')[0].trim() || 'Wildlife Shot'}`,
       content: result,
       tag: 'Nature',
-      subTag: isBatch ? 'Batch' : 'Wildlife'
+      subTag: 'Wildlife'
     });
     setHasSaved(true);
   };
@@ -358,22 +364,14 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
             <p className="text-slate-400 text-sm">Offline Wildlife Logic. Multi-species action synthesis.</p>
           </div>
           <div className="flex items-center gap-4">
-             <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 p-2 px-4 rounded-xl shadow-lg">
-                <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest whitespace-nowrap">Count: {batchSize}</label>
-                <input 
-                  type="range" min="1" max="50" value={batchSize} 
-                  onChange={(e) => setBatchSize(parseInt(e.target.value))}
-                  className="accent-lime-500 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer w-24"
-                />
-             </div>
             <button
-              onClick={handleRandomizeAndGenerateBatch}
+              onClick={handleRandomizeAndGenerate}
               disabled={isGenerating}
-              className={`p-3 bg-slate-900 border border-slate-800 text-lime-400 hover:text-white hover:border-lime-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
-              title={`Generate ${batchSize} Programmatic Wildlife Shots`}
+              className={`p-3 bg-slate-900 border border-slate-800 text-lime-400 hover:text-white hover:border-lime-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative flex items-center gap-2 ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+              title="Randomize & Generate Prompt"
             >
-              {isGenerating ? <Loader2 size={24} className="animate-spin" /> : <Dices size={24} />}
-              <span className="absolute -top-2 -right-2 bg-lime-600 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black shadow-lg group-hover:scale-110 transition-transform">{batchSize}x</span>
+              {isGenerating ? <Loader2 size={20} className="animate-spin" /> : <Dices size={20} />}
+              <span className="text-xs font-bold hidden sm:inline">Randomize</span>
             </button>
           </div>
         </div>
@@ -531,7 +529,7 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
               <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50 backdrop-blur-md">
                 <span className="text-[10px] font-black uppercase tracking-widest text-lime-400 flex items-center gap-2">
                   <List size={14} />
-                  {isBatch ? 'Nature Batch Block' : 'Single Shot Block'}
+                  Generated Prompt
                 </span>
                 {result && (
                   <div className="flex items-center gap-2">
@@ -544,7 +542,7 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
                       }`}
                     >
                       {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                      {isCopied ? 'Copied Block' : 'Copy All'}
+                      {isCopied ? 'Copied' : 'Copy Prompt'}
                     </button>
                     <button 
                       onClick={handleSave} 

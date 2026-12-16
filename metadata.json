@@ -1,5 +1,6 @@
 {
   "name": "Image Block Prompts",
-  "description": "A modular AI prompt builder that lets you manage, organize, and merge snippet blocks into complex image generation prompts, featuring Gemini-powered enhancement and preview generation.",
-  "requestFramePermissions": []
+  "description": "A pure front-end modular prompt engineering suite to organize, compose, and assemble prompts with block libraries, 400-role persona synthesis, and specialized studio generators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

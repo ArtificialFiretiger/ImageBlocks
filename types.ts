@@ -31,7 +31,7 @@ export interface SavedMusicPlan extends MusicVideoPlan {
 
 export interface CharacterSubBlock {
   id: string;
-  type: 'genre' | 'role' | 'traits' | 'environment' | 'props';
+  type: 'genre' | 'role' | 'traits' | 'environment' | 'props' | 'attire';
   label: string;
   text: string;
   category?: string;
@@ -73,11 +73,6 @@ export enum ViewMode {
   SCIFI_GEN = 'SCIFI_GEN',
   DRONE_GEN = 'DRONE_GEN',
   MARVEL_GEN = 'MARVEL_GEN'
-}
-
-export enum ModelType {
-  FLASH = 'gemini-3-flash-preview',
-  PRO = 'gemini-3-pro-preview'
 }
 
 // Define the AIStudio interface to satisfy global type requirements and resolve property type mismatch

@@ -50,9 +50,9 @@ export const BlockModal: React.FC<BlockModalProps> = ({
     }
   }, [editingBlock, initialData, isOpen]);
 
-  // Check for duplicate content to prevent double-selection bugs
+  // Check for exact duplicate content to inform the user
   const isDuplicate = useMemo(() => {
-    if (!formData.content) return false;
+    if (!formData.content?.trim()) return false;
     return blocks.some(b => 
       b.content.trim().toLowerCase() === formData.content.trim().toLowerCase() &&
       b.id !== editingBlock?.id
@@ -63,15 +63,24 @@ export const BlockModal: React.FC<BlockModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title || !formData.content || !formData.tag) return;
-    if (isDuplicate) return;
-    onSave(formData);
+    if (!formData.title.trim() || !formData.content.trim() || !formData.tag.trim()) return;
+    onSave({
+      title: formData.title.trim(),
+      content: formData.content.trim(),
+      tag: formData.tag.trim(),
+      subTag: formData.subTag?.trim() || undefined
+    });
     onClose();
   };
 
   const handleClone = () => {
-    if (!formData.title || !formData.content || !formData.tag) return;
-    onClone?.(formData);
+    if (!formData.title.trim() || !formData.content.trim() || !formData.tag.trim()) return;
+    onClone?.({
+      title: `${formData.title.trim()} (Copy)`,
+      content: formData.content.trim(),
+      tag: formData.tag.trim(),
+      subTag: formData.subTag?.trim() || undefined
+    });
   };
 
   return (
@@ -145,18 +154,14 @@ export const BlockModal: React.FC<BlockModalProps> = ({
             <textarea
               value={formData.content}
               onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-              className={`w-full h-32 bg-slate-800 border rounded-lg px-4 py-3 text-white font-mono text-sm focus:outline-none focus:ring-1 resize-none ${
-                isDuplicate 
-                ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500' 
-                : 'border-slate-700 focus:border-indigo-500 focus:ring-indigo-500'
-              }`}
+              className="w-full h-32 bg-slate-800 border border-slate-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-lg px-4 py-3 text-white font-mono text-sm focus:outline-none resize-none"
               placeholder="The actual text to be merged..."
               required
             />
              {isDuplicate && (
-                <div className="flex items-center gap-2 text-red-400 text-xs mt-2 animate-in fade-in slide-in-from-top-1">
+                <div className="flex items-center gap-2 text-amber-400 text-xs mt-2 animate-in fade-in slide-in-from-top-1">
                     <AlertCircle size={12} />
-                    <span>This content already exists in another block. Please make it unique.</span>
+                    <span>Note: Identical content is already in your library. Saving will create another block entry.</span>
                 </div>
              )}
           </div>
@@ -185,15 +190,10 @@ export const BlockModal: React.FC<BlockModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isDuplicate}
-                className={`px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
-                    isDuplicate 
-                    ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
-                    : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                }`}
+                className="px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 active:scale-95 cursor-pointer"
               >
                 <Save size={18} />
-                {editingBlock ? 'Update' : 'Create'}
+                {editingBlock ? 'Update' : 'Save Block'}
               </button>
             </div>
           </div>

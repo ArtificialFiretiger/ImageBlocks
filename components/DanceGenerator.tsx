@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Sparkles, Save, RotateCcw, Laugh, Music, Camera, Eye, Zap, Layers, Loader2, Check, Send, Box, Dices, Copy, List, Sun, Ghost, Rocket } from 'lucide-react';
 import { BlockFormData } from '../types';
+import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
 
 interface DanceGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
@@ -71,8 +72,6 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
   const [hasSaved, setHasSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  const isBatch = useMemo(() => result.includes('videos[1]'), [result]);
-
   const toggleInputChip = (field: keyof typeof inputs, value: string) => {
     setInputs(prev => {
       const current = prev[field];
@@ -106,11 +105,19 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
     });
   };
 
-  const constructPrompt = (idx: number, data: any) => {
-    return `videos[${idx}] = \`- PERFORMER: ${data.performer} - DANCE STYLE: ${data.style} - ENVIRONMENT: ${data.environment} - ATMOSPHERE: ${data.atmosphere} - MODIFIERS: ${data.modifiers.join(', ')} - ENHANCERS: ${data.enhancers.join(', ')}\`;`;
+  const constructPrompt = (data: { performer: string; style?: string; environment?: string; atmosphere?: string; modifiers?: string[]; enhancers?: string[] }) => {
+    const parts = [
+      data.performer ? `PERFORMER: ${data.performer}` : '',
+      data.style ? `DANCE STYLE: ${data.style}` : '',
+      data.environment ? `ENVIRONMENT: ${data.environment}` : '',
+      data.atmosphere ? `ATMOSPHERE: ${data.atmosphere}` : '',
+      data.modifiers && data.modifiers.length > 0 ? `MODIFIERS: ${data.modifiers.join(', ')}` : '',
+      data.enhancers && data.enhancers.length > 0 ? `ENHANCERS: ${data.enhancers.join(', ')}` : '',
+    ].filter(Boolean);
+    return parts.join(' - ');
   };
 
-  const handleRandomizeAndGenerateBatch = () => {
+  const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
     const pickN = <T,>(arr: T[], n: number): T[] => {
       const shuffled = [...arr].sort(() => 0.5 - Math.random());
@@ -123,20 +130,18 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
     setIsCopied(false);
 
     setTimeout(() => {
-      const batchLines = Array.from({ length: 10 }).map((_, i) => {
-        return constructPrompt(i, {
-          performer: getRandom(SUGGESTIONS.performers),
-          style: getRandom(SUGGESTIONS.styles),
-          environment: getRandom(SUGGESTIONS.environments),
-          atmosphere: getRandom(SUGGESTIONS.atmospheres),
-          modifiers: pickN(MODIFIERS, 4),
-          enhancers: pickN(ENHANCERS, 3)
-        });
+      const prompt = constructPrompt({
+        performer: getRandom(SUGGESTIONS.performers),
+        style: getRandom(SUGGESTIONS.styles),
+        environment: getRandom(SUGGESTIONS.environments),
+        atmosphere: getRandom(SUGGESTIONS.atmospheres),
+        modifiers: pickN(MODIFIERS, 4),
+        enhancers: pickN(ENHANCERS, 3)
       });
 
-      setResult(batchLines.join('\n'));
+      setResult(prompt);
       setIsGenerating(false);
-    }, 400);
+    }, 300);
   };
 
   const handleGenerate = () => {
@@ -146,7 +151,7 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
     setIsCopied(false);
     
     setTimeout(() => {
-      const prompt = constructPrompt(0, {
+      const prompt = constructPrompt({
         ...inputs,
         modifiers: Array.from(selectedModifiers),
         enhancers: Array.from(selectedEnhancers)
@@ -156,20 +161,22 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
     }, 300);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!result) return;
-    navigator.clipboard.writeText(result);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    const ok = await safeCopyToClipboard(result);
+    if (ok) {
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    }
   };
 
   const handleSave = () => {
     if (!result) return;
     onSaveBlock({
-      title: isBatch ? `Dance Batch: Viral Mix` : `Dance: ${inputs.performer.split(' ')[0]}`,
+      title: `Dance: ${inputs.performer.split(' ')[0] || 'Dance Performance'}`,
       content: result,
       tag: 'Funny',
-      subTag: isBatch ? 'Batch' : 'Dance'
+      subTag: 'Dance'
     });
     setHasSaved(true);
   };
@@ -204,16 +211,16 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
               <Laugh className="text-orange-500" size={28} />
               Funny Dance Engine
             </h1>
-            <p className="text-slate-400 text-sm">Meme Synthesis Core. Generates viral chaos. Batch mode randomizes 10 absurdist performances.</p>
+            <p className="text-slate-400 text-sm">Meme Synthesis Core. Generates viral chaos and absurdist performances.</p>
           </div>
           <button
-            onClick={handleRandomizeAndGenerateBatch}
+            onClick={handleRandomizeAndGenerate}
             disabled={isGenerating}
-            className={`p-3 bg-slate-900 border border-slate-800 text-orange-400 hover:text-white hover:border-orange-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
-            title="Generate 10 Funny Dance Clips"
+            className={`p-3 bg-slate-900 border border-slate-800 text-orange-400 hover:text-white hover:border-orange-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative flex items-center gap-2 ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+            title="Randomize & Generate Prompt"
           >
-            {isGenerating ? <Loader2 size={24} className="animate-spin" /> : <Dices size={24} />}
-            <span className="absolute -top-2 -right-2 bg-orange-600 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black shadow-lg group-hover:scale-110 transition-transform">10x</span>
+            {isGenerating ? <Loader2 size={20} className="animate-spin" /> : <Dices size={20} />}
+            <span className="text-xs font-bold hidden sm:inline">Randomize</span>
           </button>
         </div>
 
@@ -353,7 +360,7 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
               <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50 backdrop-blur-md">
                 <span className="text-[10px] font-black uppercase tracking-widest text-orange-400 flex items-center gap-2">
                   <List size={14} />
-                  {isBatch ? 'Funny Batch Block' : 'Single Performance Assignment'}
+                  Generated Prompt
                 </span>
                 {result && (
                   <div className="flex items-center gap-2">
@@ -366,7 +373,7 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
                       }`}
                     >
                       {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                      {isCopied ? 'Copied Block' : 'Copy All'}
+                      {isCopied ? 'Copied' : 'Copy Prompt'}
                     </button>
                     <button 
                       onClick={handleSave} 
