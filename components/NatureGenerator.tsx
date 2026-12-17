@@ -1,6 +1,6 @@
 
-import React, { useState, useMemo } from 'react';
-import { Sparkles, Save, RotateCcw, Rabbit, Wind, Eye, Zap, Layers, Loader2, Check, Send, Box, Dices, Copy, List, Sun, Waves, TreePine, Snowflake, Anchor } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Save, RotateCcw, Rabbit, Wind, Eye, Zap, Layers, Check, Send, Box, Dices, Copy, List, Sun, Waves, TreePine, Snowflake, Anchor } from 'lucide-react';
 import { BlockFormData } from '../types';
 import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
 
@@ -203,8 +203,6 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
   });
   const [selectedModifiers, setSelectedModifiers] = useState<Set<string>>(new Set());
   const [selectedEnhancers, setSelectedEnhancers] = useState<Set<string>>(new Set());
-  const [result, setResult] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
@@ -253,26 +251,18 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     return cleanSpaces(parts.join(' - '));
   };
 
-  const runCombine = (
-    targetInputs: typeof inputs,
-    targetModifiers: Set<string>,
-    targetEnhancers: Set<string>
-  ) => {
-    if (!targetInputs.species) return;
-    setIsGenerating(true);
+  const result = useMemo(() => {
+    return constructPrompt({
+      ...inputs,
+      modifiers: Array.from(selectedModifiers),
+      enhancers: Array.from(selectedEnhancers)
+    });
+  }, [inputs, selectedModifiers, selectedEnhancers]);
+
+  useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-
-    setTimeout(() => {
-      const prompt = constructPrompt({
-        ...targetInputs,
-        modifiers: Array.from(targetModifiers),
-        enhancers: Array.from(targetEnhancers)
-      });
-      setResult(prompt);
-      setIsGenerating(false);
-    }, 300);
-  };
+  }, [result]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
@@ -294,12 +284,6 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
     setInputs(nextInputs);
     setSelectedModifiers(nextModifiers);
     setSelectedEnhancers(nextEnhancers);
-
-    runCombine(nextInputs, nextModifiers, nextEnhancers);
-  };
-
-  const handleGenerate = () => {
-    runCombine(inputs, selectedModifiers, selectedEnhancers);
   };
 
   const handleCopy = async () => {
@@ -367,11 +351,10 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
           <div className="flex items-center gap-4">
             <button
               onClick={handleRandomizeAndGenerate}
-              disabled={isGenerating}
-              className={`p-3 bg-slate-900 border border-slate-800 text-lime-400 hover:text-white hover:border-lime-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative flex items-center gap-2 ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className="p-3 bg-slate-900 border border-slate-800 text-lime-400 hover:text-white hover:border-lime-500/50 rounded-xl transition-all shadow-xl active:scale-95 group relative flex items-center gap-2"
               title="Randomize & Generate Prompt"
             >
-              {isGenerating ? <Loader2 size={20} className="animate-spin" /> : <Dices size={20} />}
+              <Dices size={20} />
               <span className="text-xs font-bold hidden sm:inline">Randomize</span>
             </button>
           </div>
@@ -495,31 +478,18 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
                 </div>
               </div>
 
-              <div className="flex gap-4 pt-4">
-                <button
-                  onClick={handleGenerate}
-                  disabled={!inputs.species || isGenerating}
-                  className={`flex-1 flex items-center justify-center gap-2 py-4 rounded-xl font-bold transition-all shadow-xl ${
-                    isGenerating 
-                      ? 'bg-lime-900/50 text-lime-300' 
-                      : !inputs.species 
-                        ? 'bg-slate-800 text-slate-600 cursor-not-allowed' 
-                        : 'bg-gradient-to-r from-lime-600 to-emerald-600 text-white hover:scale-[1.02] active:scale-95'
-                  }`}
-                >
-                  {isGenerating ? <Loader2 className="animate-spin" /> : <Sparkles size={18}/>}
-                  {isGenerating ? 'Combining...' : 'Combine'}
-                </button>
+              <div className="flex justify-end pt-4 border-t border-slate-800/80">
                 <button 
                   onClick={() => {
                     setInputs({ species: '', behavior: '', habitat: '', lighting: '' });
                     setSelectedModifiers(new Set());
                     setSelectedEnhancers(new Set());
-                    setResult('');
                   }} 
-                  className="px-6 bg-slate-800 text-slate-400 hover:text-white rounded-xl border border-slate-700 transition-colors"
+                  className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700 hover:border-slate-600 transition-colors flex items-center justify-center gap-2 text-xs font-bold shadow"
+                  title="Reset all selections"
                 >
-                  <RotateCcw size={20}/>
+                  <RotateCcw size={16}/>
+                  Reset All
                 </button>
               </div>
             </div>
@@ -561,23 +531,16 @@ export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock })
                 )}
               </div>
               <div className="flex-1 p-0 relative overflow-y-auto custom-scrollbar bg-slate-950">
-                {!result && !isGenerating ? (
+                {!result ? (
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-700 text-center p-10">
                     <div className="w-16 h-16 bg-slate-800/50 rounded-full flex items-center justify-center mb-6">
                       <Send size={24} className="opacity-20" />
                     </div>
                     <h3 className="text-sm font-bold text-slate-500 mb-2">Scientific Logic Engaged</h3>
-                    <p className="text-xs leading-relaxed opacity-60">The batch engine selects unique species per prompt to visualize biodiversity.</p>
-                  </div>
-                ) : isGenerating ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/40 backdrop-blur-sm">
-                    <div className="relative">
-                      <Loader2 size={48} className="text-lime-500 animate-spin" />
-                    </div>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-lime-400 mt-6 animate-pulse">Mixing Ecological Parameters...</span>
+                    <p className="text-xs leading-relaxed opacity-60">Click pill buttons on the left to add or remove snippets in real time, or click Randomize.</p>
                   </div>
                 ) : (
-                  <div className="p-6 h-full font-mono text-[11px] text-lime-400/90 leading-relaxed whitespace-pre-wrap selection:bg-lime-500/30 animate-in fade-in duration-700 overflow-x-auto">
+                  <div className="p-6 h-full font-mono text-[11px] text-lime-400/90 leading-relaxed whitespace-pre-wrap selection:bg-lime-500/30 overflow-x-auto">
                     {result}
                   </div>
                 )}

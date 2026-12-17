@@ -22,8 +22,7 @@ import {
   Tag, 
   Package, 
   Code,
-  Dices,
-  Sparkles
+  Dices
 } from 'lucide-react';
 import { getCharacterSnippets, saveCharacterSnippet, deleteCharacterSnippet } from '../services/storage';
 import { BlockFormData, CharacterSubBlock } from '../types';
@@ -196,16 +195,6 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     setTimeout(() => setHasSaved(false), 2500);
   };
 
-  const [combinePulse, setCombinePulse] = useState(false);
-
-  const handleCombine = () => {
-    if (!activePrompt) return;
-    setHasSaved(false);
-    setIsCopied(false);
-    setCombinePulse(true);
-    setTimeout(() => setCombinePulse(false), 300);
-  };
-
   const handleRandomizePersona = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
     const pickN = <T,>(arr: T[], n: number): T[] => {
@@ -248,8 +237,6 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
 
     setHasSaved(false);
     setIsCopied(false);
-    setCombinePulse(true);
-    setTimeout(() => setCombinePulse(false), 300);
   };
 
   const handleReset = () => {
@@ -524,7 +511,8 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                     <button
                       key={idx}
                       onClick={() => { 
-                        setInputValue('genre', g.text); 
+                        const nextGenre = inputs.genre === g.text ? '' : g.text;
+                        setInputValue('genre', nextGenre); 
                         setInputValue('role', ''); 
                         setInputValue('attire', '');
                         setInputValue('props', ''); 
@@ -558,7 +546,8 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                     <button
                       key={idx}
                       onClick={() => { 
-                        setInputValue('role', role.text); 
+                        const nextRole = inputs.role === role.text ? '' : role.text;
+                        setInputValue('role', nextRole); 
                         setInputValue('attire', '');
                         setInputValue('props', ''); 
                       }}
@@ -705,22 +694,8 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                 </div>
               </div>
 
-              {/* Action Buttons: Combine & Reset */}
-              <div className="flex gap-3 pt-4 border-t border-slate-800/80">
-                <button
-                  onClick={handleCombine}
-                  disabled={!activePrompt}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all shadow-xl ${
-                    !activePrompt
-                      ? 'bg-slate-800 text-slate-600 cursor-not-allowed'
-                      : combinePulse
-                        ? 'bg-indigo-500 text-white scale-[1.01]'
-                        : 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white hover:scale-[1.01] active:scale-95'
-                  }`}
-                >
-                  <Sparkles size={16} />
-                  Combine
-                </button>
+              {/* Action Button: Reset */}
+              <div className="flex justify-end pt-4 border-t border-slate-800/80">
                 <button 
                   onClick={handleReset} 
                   className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700 hover:border-slate-600 transition-colors flex items-center justify-center gap-2 text-xs font-bold shadow"

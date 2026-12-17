@@ -48,7 +48,7 @@ The left navigation rail allows instant toggling between the core editor and spe
 - **Drone FPV Studio (`Navigation`)**: Aerial choreography, flight trajectories, camera gimbal pitches, and speed profiles.
 - **Marvel & Superhero Studio (`Shield`)**: Hero archetypes, comic-accurate suits, kinetic energy FX, and superpower signatures.
 
-Each generator outside the Editor features a **Randomize** button that selects random tags across every attribute category, highlights all selected tags in the interface, and automatically executes **Combine** to build the final prompt or schema. Clicking **Combine** manually assembles your currently highlighted tags at any time.
+Each generator outside the Editor updates its prompt in real time as you click pill buttons—clicking a pill adds its snippet to the prompt immediately, and clicking an already active pill removes it (with no Combine button needed). Every section also features a **Randomize** button that selects and highlights random tags across every category to build the prompt or schema instantaneously.
 
 ---
 
@@ -198,8 +198,8 @@ Physical traits are grouped into 16 collapsible anatomical and aesthetic categor
 - Overall Appearance
 - **Alien & Extraterrestrial Anatomy** (Bioluminescent skin, reptilian scales, neural tentacles, chitinous carapace, etc.)
 
-### 6. Real-Time JSON Persona Schema, Randomize & Combine
-Each time an attribute is chosen—or when clicking **Randomize** (which selects and highlights random Genre, Role, Attire, Props, Physical Traits, and Visual Style tags) or **Combine**—it is immediately assembled into a clean, formatted, and copyable JSON Schema:
+### 6. Real-Time JSON Persona Schema & Randomize
+Clicking any Genre, Role, Attire, Prop, Physical Trait, or Visual Style pill immediately adds it to the live JSON Schema—and clicking an active pill removes it. Clicking **Randomize** selects and highlights random tags across all categories and updates the JSON Schema instantaneously:
 ```json
 {
   "persona": {
