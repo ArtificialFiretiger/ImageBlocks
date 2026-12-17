@@ -231,3 +231,384 @@ export const DEFAULT_CAMERA_BLOCKS: BlockFormData[] = [
     content: "Camera: First-person POV walk, subtle handheld sway, natural step bob."
   }
 ];
+
+export const DEFAULT_CHARACTER_BLOCKS: BlockFormData[] = [
+  {
+    title: "Cyberpunk Netrunner",
+    tag: "Characters",
+    subTag: "Sci-Fi",
+    content: "sleek cyberpunk netrunner with glowing neural port temples, iridescent holo-visor, and techwear trench coat wired with fiber-optic cables"
+  },
+  {
+    title: "Deep-Sea Salvager",
+    tag: "Characters",
+    subTag: "Sci-Fi",
+    content: "weathered deep-sea salvager in a brass-ribbed atmospheric diving suit encrusted with barnacles and warm amber helmet floodlights"
+  },
+  {
+    title: "Medieval Knight Errant",
+    tag: "Characters",
+    subTag: "Fantasy",
+    content: "battle-scarred knight errant in mud-spattered fluted steel plate armor, tattered crimson heraldic surcoat, and notched broadsword"
+  },
+  {
+    title: "Arcane Astral Mage",
+    tag: "Characters",
+    subTag: "Fantasy",
+    content: "ethereal astral mage draped in midnight star-woven robes with orbiting brass astrolabe rings and luminescent violet runes across palms"
+  },
+  {
+    title: "1940s Noir Detective",
+    tag: "Characters",
+    subTag: "Noir",
+    content: "world-weary 1940s hardboiled detective in a rain-soaked wool trench coat and tilted fedora holding a smoldering cigarette lighter"
+  },
+  {
+    title: "Desert Nomad Scavenger",
+    tag: "Characters",
+    subTag: "Post-Apoc",
+    content: "sun-baked desert scavenger wrapped in layered sand-faded linen shemagh, brass welding goggles, and salvaged solar battery pack"
+  },
+  {
+    title: "Victorian Airship Captain",
+    tag: "Characters",
+    subTag: "Steampunk",
+    content: "dashing Victorian airship captain wearing a double-breasted leather greatcoat, brass navigational sextant, and fur-lined aviator cap"
+  },
+  {
+    title: "Lone Samurai Ronin",
+    tag: "Characters",
+    subTag: "Historical",
+    content: "stoic wandering ronin in weathered indigo hakama, woven kasa straw hat shadowing scarred eyes, and twin katana wrapped in hemp cord"
+  },
+  {
+    title: "Orbital Exo-Suit Pioneer",
+    tag: "Characters",
+    subTag: "Space",
+    content: "lunar exo-suit pioneer wearing a scuffed ceramic pressure suit with gold-tinted reflective visor and articulated magnetic tether harness"
+  },
+  {
+    title: "Neon Street Drifter",
+    tag: "Characters",
+    subTag: "Urban",
+    content: "charismatic street drifter in an oversized embroidered satin bomber jacket, reflective sneakers, and scratched vintage cassette headphones"
+  },
+  {
+    title: "Forest Shadow Ranger",
+    tag: "Characters",
+    subTag: "Fantasy",
+    content: "agile woodland ranger cloaked in moss-dyed hooded wool, carved ash longbow slung across shoulders, and mud-stained leather greaves"
+  },
+  {
+    title: "Cybernetic Android Monk",
+    tag: "Characters",
+    subTag: "Sci-Fi",
+    content: "serene cybernetic android monk with exposed brushed titanium cervical joints, saffron monastic robes, and glowing brass prayer beads"
+  },
+  {
+    title: "Clockwork Artificer",
+    tag: "Characters",
+    subTag: "Steampunk",
+    content: "eccentric clockwork artificer with articulated brass loupe spectacles, grease-stained leather apron, and mechanical prosthetic forearm"
+  },
+  {
+    title: "Arctic Expedition Scout",
+    tag: "Characters",
+    subTag: "Adventure",
+    content: "frost-bearded arctic scout in heavy insulated fur parka, ice-crusted climbing crampons, and flickering flare held against howling wind"
+  },
+  {
+    title: "Cosmic Celestial Oracle",
+    tag: "Characters",
+    subTag: "Mythic",
+    content: "towering celestial oracle with porcelain cracked skin leaking golden stardust, floating halo crown, and billowing translucent silk"
+  },
+  {
+    title: "Frontier Gunslinger",
+    tag: "Characters",
+    subTag: "Western",
+    content: "grizzled frontier gunslinger in dusty rawhide duster coat, silver belt buckle, and pearl-handled revolver worn low on the hip"
+  },
+  {
+    title: "Bio-Engineered Botanist",
+    tag: "Characters",
+    subTag: "Solarpunk",
+    content: "solarpunk field botanist wearing linen overalls trimmed with living moss patches, glass spore vials, and woven bamboo sun hat"
+  },
+  {
+    title: "Stealth Shadow Assassin",
+    tag: "Characters",
+    subTag: "Action",
+    content: "agile shadow operative in matte carbon-weave stealth armor, split-visor night-vision mask, and matte black grappling launcher"
+  },
+  {
+    title: "Ancient Dragon Tamer",
+    tag: "Characters",
+    subTag: "Fantasy",
+    content: "fierce dragon tamer clad in charred scale-mail, heat-scarred gauntlet cuffs, and ember-lit braided hair blowing in updrafts"
+  },
+  {
+    title: "Jazz Age Stage Diva",
+    tag: "Characters",
+    subTag: "Vintage",
+    content: "glamorous 1920s jazz singer in beaded emerald fringe gown, feathered headband, and long satin gloves beside a brass ribbon mic"
+  }
+];
+
+export const DEFAULT_PLACE_BLOCKS: BlockFormData[] = [
+  {
+    title: "Rain-Slicked Neon Alley",
+    tag: "Places",
+    subTag: "Cyberpunk",
+    content: "narrow rain-slicked Tokyo back-alley glowing with vertical magenta and cyan neon kanji signs, rising steam vents, and mirror puddles"
+  },
+  {
+    title: "Sunken Art Deco Cathedral",
+    tag: "Places",
+    subTag: "Underwater",
+    content: "submerged Art Deco cathedral hall pierced by shafts of cerulean ocean sunlight, floating kelp ribbons, and schools of glowing fish"
+  },
+  {
+    title: "Floating Cloud Citadel",
+    tag: "Places",
+    subTag: "Fantasy",
+    content: "majestic white marble citadel perched atop floating sky islands, bridged by cascading waterfalls plunging into sunlit cumulonimbus clouds"
+  },
+  {
+    title: "Bioluminescent Mushroom Cavern",
+    tag: "Places",
+    subTag: "Subterranean",
+    content: "vast subterranean limestone cavern illuminated by giant bioluminescent turquoise mushrooms, crystal pools, and drifting glowing spores"
+  },
+  {
+    title: "Abandoned Orbital Ring",
+    tag: "Places",
+    subTag: "Space",
+    content: "derelict orbital space station atrium overgrown with zero-gravity ivy beside shattered observation domes overlooking a blue planet"
+  },
+  {
+    title: "Misty Bamboo Sanctuary",
+    tag: "Places",
+    subTag: "Nature",
+    content: "serene mountain bamboo forest shrouded in morning mist with moss-covered stone lanterns and a weathered vermilion torii path"
+  },
+  {
+    title: "Brutalist Concrete Monolith",
+    tag: "Places",
+    subTag: "Architectural",
+    content: "monumental brutalist concrete courtyard with towering geometric arches, sharp diagonal midday shadows, and shallow reflecting pools"
+  },
+  {
+    title: "Volcanic Obsidian Forge",
+    tag: "Places",
+    subTag: "Volcanic",
+    content: "cavernous obsidian mountain forge suspended above glowing rivers of molten magma, drifting ember sparks, and basalt pillars"
+  },
+  {
+    title: "Solarpunk Hanging Gardens",
+    tag: "Places",
+    subTag: "Solarpunk",
+    content: "sunlit terraced eco-city covered in cascading vertical gardens, translucent wind turbines, glass greenhouses, and wooden skywalks"
+  },
+  {
+    title: "Snowbound Alpine Observatory",
+    tag: "Places",
+    subTag: "Arctic",
+    content: "isolated brass and stone astronomical observatory perched on a jagged snowbound mountain peak beneath shimmering green aurora curtains"
+  },
+  {
+    title: "Golden Dune Caravan Ruins",
+    tag: "Places",
+    subTag: "Desert",
+    content: "half-buried sandstone temple colonnade stretching across sweeping golden desert dunes at sunset with wind-blown sand plumes"
+  },
+  {
+    title: "Clockwork Brass Foundry",
+    tag: "Places",
+    subTag: "Steampunk",
+    content: "cathedral-scale Victorian clockwork foundry packed with interlocking brass gears, copper steam pipes, and shafts of dusty skylight"
+  },
+  {
+    title: "Foggy Victorian Harbor",
+    tag: "Places",
+    subTag: "Historical",
+    content: "cobblestone 19th-century London dockside veiled in thick yellow pea-soup fog, gas streetlamps, and moored wooden tall-ship masts"
+  },
+  {
+    title: "Redwood Canopy Walkway",
+    tag: "Places",
+    subTag: "Forest",
+    content: "suspended rope and cedar bridge winding high through ancient giant redwood trunks bathed in golden morning sunbeams"
+  },
+  {
+    title: "Crystal Glacier Cavern",
+    tag: "Places",
+    subTag: "Arctic",
+    content: "translucent sapphire glacial ice cave walls refracting pale polar sunlight into prismatic blue patterns over frozen mirror floors"
+  },
+  {
+    title: "Retro Diner at Midnight",
+    tag: "Places",
+    subTag: "Urban",
+    content: "chrome-trimmed 1950s roadside desert diner glowing warm turquoise and cherry red against a starry highway midnight"
+  },
+  {
+    title: "Mossy Overgrown Subway",
+    tag: "Places",
+    subTag: "Post-Apoc",
+    content: "collapsed underground metro station reclaimed by thick emerald ferns, rusted train cars, and sunlight streaming through cracked pavement"
+  },
+  {
+    title: "Grand Astral Library",
+    tag: "Places",
+    subTag: "Interior",
+    content: "infinite spiral mahogany library rising into vaulted glass ceilings stacked with leather-bound tomes and floating brass reading lamps"
+  },
+  {
+    title: "Storm-Lashed Lighthouse Cliff",
+    tag: "Places",
+    subTag: "Coastal",
+    content: "dramatic basalt sea cliff crowned by a beacon lighthouse battered by towering white-capped ocean waves under bruised storm clouds"
+  },
+  {
+    title: "Alien Methane Horizon",
+    tag: "Places",
+    subTag: "Exoplanet",
+    content: "surreal alien salt flat beneath ringed gas giants filling the violet twilight sky with crystalline methane geysers steaming softly"
+  }
+];
+
+export const DEFAULT_STYLE_BLOCKS: BlockFormData[] = [
+  {
+    title: "Anamorphic 65mm IMAX",
+    tag: "Styles",
+    subTag: "Cinema",
+    content: "shot on 65mm anamorphic IMAX film, Kodak Vision3 500T subtle grain, horizontal blue lens flares, shallow depth of field"
+  },
+  {
+    title: "1980s Synthwave VHS",
+    tag: "Styles",
+    subTag: "Retro",
+    content: "1980s dark fantasy VHS film still, chromatic aberration, warm halation glow, analog CRT phosphor bloom, atmospheric haze"
+  },
+  {
+    title: "1970s Panavision Film",
+    tag: "Styles",
+    subTag: "Cinema",
+    content: "1970s Panavision cinema aesthetic, natural film grain, warm tungsten highlights, muted earthy shadows, vintage spherical lens softness"
+  },
+  {
+    title: "Studio Ghibli Watercolor",
+    tag: "Styles",
+    subTag: "Animation",
+    content: "hand-painted cel animation style, lush gouache background art, warm nostalgic sunlight, delicate ink linework, expressive clouds"
+  },
+  {
+    title: "Stop-Motion Claymation",
+    tag: "Styles",
+    subTag: "Animation",
+    content: "tactile stop-motion miniature diorama aesthetic, subtle handmade clay fingerprint textures, miniature tilt-shift lighting, felt fabrics"
+  },
+  {
+    title: "Dark Oil Chiaroscuro",
+    tag: "Styles",
+    subTag: "Fine Art",
+    content: "Renaissance chiaroscuro oil painting on aged canvas, dramatic Rembrandt key lighting, rich impasto brushwork, deep umber shadows"
+  },
+  {
+    title: "Ukiyo-e Woodblock Print",
+    tag: "Styles",
+    subTag: "Illustration",
+    content: "traditional Japanese Ukiyo-e woodblock print aesthetic, crisp indigo ink outlines, textured washi paper grain, flat Prussian blue gradients"
+  },
+  {
+    title: "Moebius Ligne Claire",
+    tag: "Styles",
+    subTag: "Comic",
+    content: "European ligne claire sci-fi comic illustration, ultra-clean fine black ink linework, surreal pastel desert washes, intricate cross-details"
+  },
+  {
+    title: "Unreal Engine 5 Photoreal",
+    tag: "Styles",
+    subTag: "3D Render",
+    content: "photorealistic Unreal Engine 5 cinematic render, Nanite micro-polygon detail, Lumen global illumination, ray-traced wet reflections"
+  },
+  {
+    title: "High-Contrast Silver Noir",
+    tag: "Styles",
+    subTag: "Photography",
+    content: "monochrome black-and-white 35mm silver gelatin photography, razor-sharp Venetian blind shadows, high-contrast film noir lighting"
+  },
+  {
+    title: "Dreamy Soft Pastel Bloom",
+    tag: "Styles",
+    subTag: "Aesthetic",
+    content: "ethereal dreamy film photography, Pro-Mist 1/4 diffusion filter, pastel lavender and peach light leaks, creamy bokeh highlights"
+  },
+  {
+    title: "Macro National Geographic",
+    tag: "Styles",
+    subTag: "Photography",
+    content: "award-winning editorial wildlife photography, 100mm macro telephoto crispness, natural golden morning light, tack-sharp micro textures"
+  },
+  {
+    title: "Cybernetic Hologram Glitch",
+    tag: "Styles",
+    subTag: "Digital",
+    content: "futuristic holographic projection aesthetic, translucent cyan scanlines, RGB pixel dispersion edges, bioluminescent digital particles"
+  },
+  {
+    title: "Isometric Architectural Diorama",
+    tag: "Styles",
+    subTag: "Design",
+    content: "clean isometric miniature architectural render, soft studio clay lighting, crisp bevelled edges, muted sage and terracotta palette"
+  },
+  {
+    title: "Vintage Kodachrome 64",
+    tag: "Styles",
+    subTag: "Photography",
+    content: "authentic 1960s Kodachrome 64 slide film photography, rich saturated reds and yellows, crisp nostalgic sunlit contrast, fine grain"
+  },
+  {
+    title: "Gothic Ink Crosshatching",
+    tag: "Styles",
+    subTag: "Illustration",
+    content: "intricate Victorian steel-engraving and ink crosshatching illustration, stark monochrome contrast, dramatic atmospheric dread"
+  },
+  {
+    title: "Hyper-Detailed Octane Render",
+    tag: "Styles",
+    subTag: "3D Render",
+    content: "hyper-detailed Octane 3D path-traced render, subsurface skin scattering, volumetric atmospheric dust motes, 8k physical PBR shaders"
+  },
+  {
+    title: "Minimalist Bauhaus Poster",
+    tag: "Styles",
+    subTag: "Graphic",
+    content: "bold mid-century Bauhaus geometric poster design, clean primary color blocking, crisp screen-print paper texture, balanced negative space"
+  },
+  {
+    title: "Impressionist Impasto Brushwork",
+    tag: "Styles",
+    subTag: "Fine Art",
+    content: "plein-air impressionist oil painting, thick expressive palette-knife strokes, shimmering dappled sunlight, vibrant complementary hues"
+  },
+  {
+    title: "Volumetric Golden Hour Cinema",
+    tag: "Styles",
+    subTag: "Lighting",
+    content: "cinematic golden hour backlighting, warm amber rim glow, drifting volumetric dust beams, balanced teal shadows, ARRI Alexa 35 color"
+  }
+];
+
+export const DEFAULT_CORE_PACK_BLOCKS: BlockFormData[] = [
+  ...DEFAULT_CHARACTER_BLOCKS,
+  ...DEFAULT_PLACE_BLOCKS,
+  ...DEFAULT_STYLE_BLOCKS
+];
+
+export const ALL_DEFAULT_BLOCKS: BlockFormData[] = [
+  ...DEFAULT_CAMERA_BLOCKS,
+  ...DEFAULT_CORE_PACK_BLOCKS
+];
+

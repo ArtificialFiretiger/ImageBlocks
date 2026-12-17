@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { BlockLibrary } from './components/BlockLibrary';
 import { PromptCanvas } from './components/PromptCanvas';
 import { CharacterGenerator } from './components/CharacterGenerator';
@@ -10,8 +10,8 @@ import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
 import { BlockModal } from './components/BlockModal';
 import { PromptBlock, BlockFormData, ViewMode } from './types';
-import { getBlocks, saveBlock, updateBlock, deleteBlock, exportData, importData } from './services/storage';
-import { DEFAULT_CAMERA_BLOCKS } from './services/defaults';
+import { getBlocks, saveBlock, saveBlocksBatch, updateBlock, deleteBlock, exportData, importData } from './services/storage';
+import { ALL_DEFAULT_BLOCKS, DEFAULT_CORE_PACK_BLOCKS } from './services/defaults';
 import { formatPromptForCopy } from './services/textUtils';
 import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X } from 'lucide-react';
 
@@ -26,7 +26,7 @@ const App: React.FC = () => {
   const [refreshHistoryTrigger, setRefreshHistoryTrigger] = useState(0);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isSeeding, setIsSeeding] = useState(false);
+  const seedingRef = useRef(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,24 +39,37 @@ const App: React.FC = () => {
   }, []);
 
   const loadBlocks = useCallback(async () => {
+    if (seedingRef.current) return;
+    seedingRef.current = true;
     try {
       const data = await getBlocks();
-      if (data.length === 0 && !isSeeding) {
-        setIsSeeding(true);
-        const seededBlocks: PromptBlock[] = [];
-        for (const defaultBlock of DEFAULT_CAMERA_BLOCKS) {
-          const saved = await saveBlock(defaultBlock);
-          seededBlocks.push(saved);
-        }
+      if (data.length === 0) {
+        const seededBlocks = await saveBlocksBatch(ALL_DEFAULT_BLOCKS);
+        try { localStorage.setItem('promptforge_seed_cps_v1', 'true'); } catch {}
         setBlocks(seededBlocks);
-        setIsSeeding(false);
-      } else { 
-        setBlocks(data); 
+      } else {
+        let hasSeededCps = false;
+        try { hasSeededCps = localStorage.getItem('promptforge_seed_cps_v1') === 'true'; } catch {}
+        if (!hasSeededCps) {
+          const existingKeys = new Set(
+            data.map(b => `${b.tag.toLowerCase()}::${b.title.toLowerCase()}`)
+          );
+          const missingDefaults = DEFAULT_CORE_PACK_BLOCKS.filter(
+            b => !existingKeys.has(`${b.tag.toLowerCase()}::${b.title.toLowerCase()}`)
+          );
+          const added = await saveBlocksBatch(missingDefaults);
+          try { localStorage.setItem('promptforge_seed_cps_v1', 'true'); } catch {}
+          setBlocks(added.length > 0 ? [...added, ...data] : data);
+        } else {
+          setBlocks(data);
+        }
       }
     } catch (e) { 
       console.error("Failed to load blocks", e); 
+    } finally {
+      seedingRef.current = false;
     }
-  }, [isSeeding]);
+  }, []);
 
   useEffect(() => {
     loadBlocks();

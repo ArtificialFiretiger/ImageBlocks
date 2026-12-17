@@ -28,7 +28,7 @@ The PromptForge Editor is structured around a non-destructive, block-based promp
 │  [Shield]  Marvel/Heroes │  [Copy to Clipboard]  [Save as Block]  [Save to Vault]        │
 ├──────────────────────────┴───────────────────────────────────────────────────────────────┤
 │                                  MODULAR BLOCK LIBRARY                                   │
-│  • Seeded Camera Choreography (Pan, Tilt, Dolly, Orbit, Drone, Crane, FPV)               │
+│  • Seeded Default Library: Camera Choreography + 20 Characters, 20 Places, 20 Styles     │
 │  • Categorized Folder Taxonomy & Full-Text Search                                         │
 │  • Additive / Subtractive 1-Click Prompt Insertion & Duplicate Prevention                 │
 │  • Custom Snippet Creation, Starred Favorites, and JSON Export / Import                  │
@@ -77,9 +77,10 @@ The entire platform runs as a self-contained, zero-dependency client application
 
 ### 4. Modular Block Library & Tag Taxonomy
 
-The Block Library provides an organized snippet repository for fast, iterative prompt composition:
+The Block Library ships pre-populated with a curated library organized into folders (`Camera`, `Characters` [20], `Places` [20], `Styles` [20]) for immediate one-click composition:
 
-- **Hierarchical Tag Folders**: Automatically groups snippets into collapsible folders (e.g., *Camera Movement*, *Lighting*, *Render Engine*, *Mood*, *Composition*).
+- **Seeded Default Packs**: Includes camera movement blocks, 20 character archetypes, 20 atmospheric places/environments, and 20 cinematic/artistic visual styles.
+- **Hierarchical Tag Folders**: Automatically groups snippets into collapsible folders (`Camera`, `Characters`, `Places`, `Styles`, and any custom tags you create).
 - **Additive / Subtractive Toggle Engine**:
   - Clicking any block snippet inserts it into the active prompt with clean comma separation.
   - Clicking an active snippet automatically detects its presence, cleanly removes it from the prompt, and handles surrounding punctuation.

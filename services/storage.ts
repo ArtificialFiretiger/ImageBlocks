@@ -197,6 +197,44 @@ export const saveBlock = async (data: Omit<PromptBlock, 'id' | 'createdAt'>): Pr
   return newBlock;
 };
 
+export const saveBlocksBatch = async (items: Omit<PromptBlock, 'id' | 'createdAt'>[]): Promise<PromptBlock[]> => {
+  if (items.length === 0) return [];
+  const userId = getEffectiveUserId();
+  const localBlocks = readLocal<PromptBlock>('block');
+  const existingKeys = new Set(
+    localBlocks.map(b => `${cleanSpaces(b.tag).toLowerCase()}::${cleanSpaces(b.title).toLowerCase()}`)
+  );
+
+  const baseTime = Date.now();
+  const newBlocks: PromptBlock[] = [];
+
+  items.forEach((data, idx) => {
+    const cleanTitle = cleanSpaces(data.title);
+    const cleanTag = cleanSpaces(data.tag) || 'General';
+    const key = `${cleanTag.toLowerCase()}::${cleanTitle.toLowerCase()}`;
+    if (existingKeys.has(key)) return;
+    existingKeys.add(key);
+
+    newBlocks.push({
+      title: cleanTitle,
+      content: formatPromptForCopy(data.content),
+      tag: cleanTag,
+      subTag: data.subTag ? (cleanSpaces(data.subTag) || undefined) : undefined,
+      isFavorite: !!data.isFavorite,
+      userId,
+      type: 'block',
+      id: `block_${baseTime}_${idx}_${Math.random().toString(36).substr(2, 6)}`,
+      createdAt: baseTime - idx
+    } as any);
+  });
+
+  if (newBlocks.length > 0) {
+    writeLocal('block', [...newBlocks, ...localBlocks]);
+  }
+
+  return newBlocks;
+};
+
 export const updateBlock = async (id: string, data: Partial<PromptBlock>): Promise<PromptBlock> => {
   const localBlocks = readLocal<PromptBlock>('block');
   const existing = localBlocks.find(b => b.id === id);
