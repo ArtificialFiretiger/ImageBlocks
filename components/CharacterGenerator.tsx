@@ -22,11 +22,12 @@ import {
   Tag, 
   Package, 
   Code,
-  Dices
+  Dices,
+  FileText
 } from 'lucide-react';
 import { getCharacterSnippets, saveCharacterSnippet, deleteCharacterSnippet } from '../services/storage';
 import { BlockFormData, CharacterSubBlock } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 import { 
   DEFAULT_GENRES, 
   DEFAULT_STYLES, 
@@ -54,6 +55,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
   const [customSnippets, setCustomSnippets] = useState<CharacterSubBlock[]>([]);
   const [hasSaved, setHasSaved] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
+  const [outputFormat, setOutputFormat] = useState<'text' | 'json'>('text');
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     new Set(['Ethnic / Ancestral Background', 'Age', 'Alien & Extraterrestrial Anatomy'])
   );
@@ -105,29 +107,34 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
     }));
   }, [inputs.genre, inputs.role]);
 
-  // Structured persona in JSON Schema format
-  const activePrompt = useMemo(() => {
+  // Build both plain-text prompt and structured JSON Schema prompt
+  const { textPrompt, jsonPrompt } = useMemo(() => {
     const attireList = inputs.attire ? inputs.attire.split(',').map(s => cleanSpaces(s)).filter(Boolean) : [];
     const propsList = inputs.props ? inputs.props.split(',').map(s => cleanSpaces(s)).filter(Boolean) : [];
     const traitsList = inputs.traits ? inputs.traits.split(',').map(s => cleanSpaces(s)).filter(Boolean) : [];
-    
+    const cleanGenre = cleanSpaces(inputs.genre);
+    const cleanRole = cleanSpaces(inputs.role);
+    const cleanEnv = cleanSpaces(inputs.environment);
+    const cleanStyle = cleanSpaces(inputs.style);
+
     const profile: Record<string, unknown> = {
-      genre: cleanSpaces(inputs.genre) || undefined,
-      role: cleanSpaces(inputs.role) || undefined,
+      genre: cleanGenre || undefined,
+      role: cleanRole || undefined,
       attire: attireList.length > 0 ? attireList : undefined,
       character_props: propsList.length > 0 ? propsList : undefined,
       physical_traits: traitsList.length > 0 ? traitsList : undefined,
-      environment: cleanSpaces(inputs.environment) || undefined,
-      aesthetic_style: cleanSpaces(inputs.style) || undefined,
+      environment: cleanEnv || undefined,
+      aesthetic_style: cleanStyle || undefined,
     };
 
-    // Remove undefined values
     Object.keys(profile).forEach(k => {
       if (profile[k] === undefined) delete profile[k];
     });
 
     const hasAnyField = Object.keys(profile).length > 0;
-    if (!hasAnyField) return '';
+    if (!hasAnyField) {
+      return { textPrompt: '', jsonPrompt: '' };
+    }
 
     const personaJson = {
       persona: profile,
@@ -138,8 +145,37 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
       }
     };
 
-    return JSON.stringify(personaJson, null, 2);
+    const textParts: string[] = [];
+    if (cleanGenre && cleanRole) {
+      textParts.push(`${cleanGenre} ${cleanRole}`);
+    } else if (cleanRole) {
+      textParts.push(cleanRole);
+    } else if (cleanGenre) {
+      textParts.push(`${cleanGenre} character`);
+    }
+    if (traitsList.length > 0) {
+      textParts.push(traitsList.join(', '));
+    }
+    if (attireList.length > 0) {
+      textParts.push(`wearing ${attireList.join(', ')}`);
+    }
+    if (propsList.length > 0) {
+      textParts.push(`carrying ${propsList.join(', ')}`);
+    }
+    if (cleanEnv) {
+      textParts.push(`in ${cleanEnv}`);
+    }
+    if (cleanStyle) {
+      textParts.push(cleanStyle);
+    }
+
+    return {
+      textPrompt: formatPromptForCopy(textParts.join(', ')),
+      jsonPrompt: JSON.stringify(personaJson, null, 2)
+    };
   }, [inputs]);
+
+  const activePrompt = outputFormat === 'json' ? jsonPrompt : textPrompt;
 
   // Active attribute tokens for quick chips inspection
   const activeKeywordChips = useMemo(() => {
@@ -453,7 +489,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
               Character Forge
             </h1>
             <p className="text-slate-400 text-sm">
-              Modular Persona Generator with Separated Attire, Functional Props, and Structured JSON Schema Output.
+              Modular Persona Generator with Separated Attire, Functional Props, and Text or JSON Schema Output.
             </p>
           </div>
 
@@ -471,17 +507,17 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                       ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20'
                       : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md'
                   }`}
-                  title="Copy JSON prompt to clipboard"
+                  title={`Copy ${outputFormat === 'json' ? 'JSON' : 'Text'} prompt to clipboard`}
                 >
                   {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                  {isCopied ? 'Copied!' : 'Copy JSON'}
+                  {isCopied ? 'Copied!' : outputFormat === 'json' ? 'Copy JSON' : 'Copy Text'}
                 </button>
               </>
             )}
             <button
               onClick={handleRandomizePersona}
               className="p-2.5 px-3 bg-slate-900 border border-slate-800 text-indigo-400 hover:text-white hover:border-indigo-500/50 rounded-xl transition-all shadow-xl active:scale-95 flex items-center gap-2"
-              title="Randomize tags & combine Persona JSON"
+              title="Randomize tags & assemble Persona prompt"
             >
               <Dices size={18} />
               <span className="text-xs font-bold hidden sm:inline">Randomize</span>
@@ -715,19 +751,52 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
             }`}>
               
               {/* Top Header of Prompt Panel */}
-              <div className="p-4 border-b border-slate-800/80 flex justify-between items-center bg-slate-900/80 backdrop-blur-md">
+              <div className="p-4 border-b border-slate-800/80 flex flex-wrap justify-between items-center gap-2 bg-slate-900/80 backdrop-blur-md">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
-                    <Code size={16} />
+                    {outputFormat === 'json' ? <Code size={16} /> : <FileText size={16} />}
                   </div>
                   <div>
-                    <h2 className="text-xs font-bold text-slate-200">JSON Persona Schema</h2>
-                    <p className="text-[10px] text-slate-500">Structured prompt definition</p>
+                    <h2 className="text-xs font-bold text-slate-200">
+                      {outputFormat === 'json' ? 'JSON Persona Schema' : 'Text Persona Prompt'}
+                    </h2>
+                    <p className="text-[10px] text-slate-500">
+                      {outputFormat === 'json' ? 'Structured JSON definition' : 'Plain-text prompt (no JSON)'}
+                    </p>
                   </div>
                 </div>
 
-                {/* Actions */}
+                {/* Format Switcher & Actions */}
                 <div className="flex items-center gap-1.5">
+                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 mr-1" role="group" aria-label="Output format">
+                    <button
+                      type="button"
+                      onClick={() => { setOutputFormat('text'); setIsCopied(false); setHasSaved(false); }}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
+                        outputFormat === 'text'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                      title="Use plain text prompt output"
+                    >
+                      <FileText size={11} />
+                      Text
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOutputFormat('json'); setIsCopied(false); setHasSaved(false); }}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
+                        outputFormat === 'json'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                      title="Use structured JSON output"
+                    >
+                      <Code size={11} />
+                      JSON
+                    </button>
+                  </div>
+
                   <button
                     onClick={() => handleCopy()}
                     disabled={!activePrompt}
@@ -738,7 +807,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                           ? 'bg-slate-800 text-slate-600 cursor-not-allowed'
                           : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-slate-500'
                     }`}
-                    title="Copy JSON prompt to clipboard"
+                    title={`Copy ${outputFormat === 'json' ? 'JSON' : 'Text'} prompt to clipboard`}
                   >
                     {isCopied ? <Check size={13} /> : <Copy size={13} />}
                     {isCopied ? 'Copied' : 'Copy'}
@@ -770,8 +839,8 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                       <Tag size={24} className="text-slate-700" />
                     </div>
                     <h3 className="text-xs font-bold text-slate-400 mb-1">Live Persona Builder</h3>
-                    <p className="text-[11px] leading-relaxed max-w-[240px]">
-                      Select any genre, role, attire, props, physical trait, or style on the left. The JSON Persona Schema will assemble here in real-time.
+                    <p className="text-[11px] leading-relaxed max-w-[260px]">
+                      Select any genre, role, attire, props, physical trait, or style on the left. Choose Text or JSON above to assemble the output in real time.
                     </p>
                   </div>
                 ) : (
@@ -808,11 +877,11 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                       </div>
                     )}
 
-                    {/* Code Box with Live Assembled JSON Schema */}
+                    {/* Live Assembled Prompt Box (Text or JSON) */}
                     <div className="space-y-1.5">
                       <div className="flex justify-between items-center">
                         <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
-                          JSON Schema Output
+                          {outputFormat === 'json' ? 'JSON Schema Output' : 'Text Prompt Output'}
                         </span>
                         <span className="text-[9px] text-slate-600 font-mono">
                           {activePrompt.length} chars
@@ -823,7 +892,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                         <button
                           onClick={() => handleCopy()}
                           className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 opacity-0 group-hover:opacity-100 transition-all border border-slate-700 shadow"
-                          title="Copy JSON text"
+                          title={`Copy ${outputFormat === 'json' ? 'JSON' : 'Text'} prompt`}
                         >
                           <Copy size={12} />
                         </button>
@@ -841,7 +910,7 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
                       className="text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 transition-colors"
                     >
                       {isCopied ? <Check size={10} /> : <Copy size={10} />}
-                      {isCopied ? 'Copied to clipboard' : 'Click to copy JSON'}
+                      {isCopied ? 'Copied to clipboard' : outputFormat === 'json' ? 'Click to copy JSON' : 'Click to copy text'}
                     </button>
                   )}
                 </div>

@@ -40,7 +40,7 @@ The PromptForge Editor is structured around a non-destructive, block-based promp
 The left navigation rail allows instant toggling between the core editor and specialized thematic generation studios:
 
 - **Editor Mode (`Layout`)**: The master prompt composition environment with full access to the prompt canvas and block library.
-- **Persona Forge (`UserCircle`)**: The deep character design suite featuring 20 genres, 400 bespoke roles, tailored attire, unique props, 16 physical trait dimensions, and live JSON Persona schema generation.
+- **Persona Forge (`UserCircle`)**: The deep character design suite featuring 20 genres, 400 bespoke roles, tailored attire, unique props, 16 physical trait dimensions, and a **Text / JSON** output switcher for generating either a clean plain-text prompt or a structured JSON Persona schema.
 - **Surrealism Studio (`Moon`)**: Dedicated generator for metaphysical concepts, non-Euclidean architectures, and dreamlike lighting.
 - **Landscape Studio (`Mountain`)**: Biome synthesizers, atmospheric lighting, terrain morphologies, and weather conditions.
 - **Nature Studio (`Rabbit`)**: Macro flora, wildlife behaviors, dynamic habitats, and botanical photography styles.
@@ -141,7 +141,7 @@ The slide-out Vault drawer provides session persistence and prompt versioning:
                         │
                         ▼
 ┌─────────────────────────────────────────────────┐
-│  7. Real-Time JSON Persona Schema & Save        │ (Live schema generation with copy & library save)
+│  7. Output Format: Text or JSON Schema          │ (Live plain-text prompt or JSON schema + Save)
 └─────────────────────────────────────────────────┘
 ```
 
@@ -198,8 +198,15 @@ Physical traits are grouped into 16 collapsible anatomical and aesthetic categor
 - Overall Appearance
 - **Alien & Extraterrestrial Anatomy** (Bioluminescent skin, reptilian scales, neural tentacles, chitinous carapace, etc.)
 
-### 6. Real-Time JSON Persona Schema & Randomize
-Clicking any Genre, Role, Attire, Prop, Physical Trait, or Visual Style pill immediately adds it to the live JSON Schema—and clicking an active pill removes it. Clicking **Randomize** selects and highlights random tags across all categories and updates the JSON Schema instantaneously:
+### 6. Real-Time Text or JSON Output & Randomize
+Clicking any Genre, Role, Attire, Prop, Physical Trait, or Visual Style pill immediately updates the live output—and clicking an active pill removes it. Use the **Text | JSON** switcher in the output panel header to choose between a clean plain-text prompt (zero JSON syntax) or the structured JSON Schema without losing your active selections. Clicking **Randomize** selects and highlights random tags across all categories and updates whichever format is active instantaneously:
+
+**Plain-Text Prompt (`Text` mode):**
+```text
+Sci-Fi Starship Captain, of Northern European descent, a young adult, athletic build, high cheekbones, wearing Fleet Command Officer Uniform, Gold-Trimmed Bridge Jacket, carrying Pulse Laser Pistol, Holographic Datapad, cinematic film still, 35mm lens, shallow depth of field
+```
+
+**JSON Schema (`JSON` mode):**
 ```json
 {
   "persona": {
