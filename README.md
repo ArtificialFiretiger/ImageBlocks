@@ -94,7 +94,7 @@ The Block Library ships pre-populated with a curated library organized into fold
 
 ### 5. Creative Shuffling & Dice Randomizer (`Dices`)
 
-Breaks creative blocks by taking 3–5 random snippets from each category folder in the library and cleanly assembling them with structured line breaks for multi-clause blocks and comma separation for short tags.
+Clears the existing prompt text, picks 1 random snippet from each category folder in the library, and cleanly assembles them into the prompt canvas.
 
 ---
 

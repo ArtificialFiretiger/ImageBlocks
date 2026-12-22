@@ -154,24 +154,19 @@ const App: React.FC = () => {
     const tags = Array.from(new Set(blocks.map(b => b.tag)));
     const sectionOutputs: string[] = [];
     tags.forEach(tag => {
-      const sectionBlocks = blocks.filter(b => b.tag === tag);
-      const targetCount = Math.floor(Math.random() * 3) + 3;
-      const shuffled = [...sectionBlocks].sort(() => 0.5 - Math.random());
-      const picked = shuffled
-        .slice(0, Math.min(sectionBlocks.length, targetCount))
+      const validContents = blocks
+        .filter(b => b.tag === tag)
         .map(b => formatPromptForCopy(b.content))
         .filter(Boolean);
-      if (picked.length > 0) {
-        const hasStructured = picked.some(isStructuredBlock);
-        sectionOutputs.push(picked.join(hasStructured ? '\n' : ', '));
+      if (validContents.length > 0) {
+        const picked = validContents[Math.floor(Math.random() * validContents.length)];
+        sectionOutputs.push(picked);
       }
     });
     if (sectionOutputs.length > 0) {
-      const assembled = sectionOutputs.join('\n\n');
-      setPrompt(prev => {
-        const cleanPrev = formatPromptForCopy(prev);
-        return formatPromptForCopy(cleanPrev ? `${cleanPrev}\n\n${assembled}` : assembled);
-      });
+      setPrompt(formatPromptForCopy(sectionOutputs.join('\n\n')));
+    } else {
+      setPrompt('');
     }
   }, [blocks]);
 

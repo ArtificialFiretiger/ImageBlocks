@@ -133,7 +133,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
               <button
                 onClick={onRandomize}
                 className="p-2 text-slate-400 hover:text-indigo-400 hover:bg-slate-800 rounded-lg transition-all active:scale-95 group"
-                title="Shuffle: Add 3-5 random snippets from each folder"
+                title="Shuffle: Replace prompt with 1 random snippet from each folder"
               >
                 <Dices size={18} />
               </button>
