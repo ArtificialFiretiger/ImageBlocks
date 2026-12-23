@@ -2,9 +2,9 @@
 
 ## Overview
 
-**AI PromptForge / Persona Engine** is a high-performance, 100% pure front-end modular prompt engineering and creative character synthesis platform designed for cinematic visual generation, narrative worldbuilding, and prompt composition for high-fidelity AI diffusion/video pipelines (Midjourney v6, Stable Diffusion XL, FLUX.1, Sora, Runway Gen-3, Luma Dream Machine).
+**AI PromptForge / Persona Engine** is a modular prompt engineering and creative character synthesis platform for cinematic visual generation, narrative worldbuilding, and prompt composition—now with a built-in **Cloudflare Workers AI** image generation proxy and model selector supporting FLUX.1, FLUX.2, Leonardo Phoenix/Lucid, SDXL, and DreamShaper.
 
-The platform operates entirely client-side with zero backend AI API dependencies, zero external tokens, and zero API key requirements.
+All prompt editing, block management, and studio generators run client-side; optional live image generation routes securely through server-side `/api/cloudflare/*` endpoints using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 ---
 
@@ -66,12 +66,23 @@ The central workspace provides a responsive, distraction-free environment for dr
 
 ---
 
-### 3. Pure Front-End Architecture
+### 3. Cloudflare Workers AI Image Models & Model Studio
 
-The entire platform runs as a self-contained, zero-dependency client application:
-- **Zero API Keys Required**: No Google AI Studio or external API keys needed.
-- **Zero Network Latency**: Prompt composition, role synthesis, and attribute injection execute instantaneously in browser memory.
-- **Local Persistence**: Prompts and custom blocks persist automatically in browser storage with optional JSON export/import.
+Choose from 9 curated Cloudflare Workers AI image generation models directly inside the **Editor** or in the dedicated **Cloudflare AI Models** studio view:
+
+- **Black Forest Labs**: FLUX.1 [schnell], FLUX.2 [dev], FLUX.2 [klein] 4B, FLUX.2 [klein] 9B
+- **Leonardo.Ai**: Leonardo Phoenix 1.0, Leonardo Lucid Origin
+- **Stability AI / ByteDance / Lykon**: SDXL Base 1.0, SDXL Lightning, DreamShaper 8 LCM
+
+Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Generated images appear inline in the Editor and inside the session gallery with one-click download, copy prompt, and send-back-to-editor actions.
+
+**Server Setup (required for live generation):**
+Set these environment variables on the server (or in `.env.local` / AI Studio Settings → Secrets; see `.env.example`):
+```env
+CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
+```
+Credentials remain strictly server-side and are never exposed to the browser. Prompt composition, randomizing, and block storage continue to work locally even without credentials configured.
 
 ---
 

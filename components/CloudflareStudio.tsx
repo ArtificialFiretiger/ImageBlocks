@@ -1,0 +1,393 @@
+import React, { useState } from 'react';
+import {
+  Cloud,
+  Sparkles,
+  Loader2,
+  Download,
+  Copy,
+  Check,
+  Trash2,
+  ArrowUpRight,
+  AlertCircle,
+  Info,
+  CheckCircle2,
+  Image as ImageIcon,
+} from 'lucide-react';
+import {
+  CLOUDFLARE_RESOLUTION_PRESETS,
+  type CloudflareImageModel,
+} from '../data/cloudflareModels';
+import { type GeneratedImage } from '../types';
+import { downloadDataUrlImage } from '../services/cloudflare';
+import { safeCopyToClipboard } from '../services/textUtils';
+import { type CloudflareGenerationSettings } from './CloudflareQuickBar';
+
+interface CloudflareStudioProps {
+  prompt: string;
+  setPrompt: (value: string) => void;
+  models: CloudflareImageModel[];
+  configured: boolean | null;
+  settings: CloudflareGenerationSettings;
+  onSelectModel: (modelId: string) => void;
+  onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
+  onGenerate: () => void;
+  isGenerating: boolean;
+  error: string | null;
+  images: GeneratedImage[];
+  onDeleteImage: (timestamp: number) => void;
+  onUsePromptInEditor: (promptText: string) => void;
+}
+
+export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
+  prompt,
+  setPrompt,
+  models,
+  configured,
+  settings,
+  onSelectModel,
+  onUpdateSettings,
+  onGenerate,
+  isGenerating,
+  error,
+  images,
+  onDeleteImage,
+  onUsePromptInEditor,
+}) => {
+  const [copiedKey, setCopiedKey] = useState<number | null>(null);
+  const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
+  const canGenerate = Boolean(prompt.trim()) && !isGenerating;
+
+  const handleResolutionChange = (value: string) => {
+    const [w, h] = value.split('x').map(Number);
+    if (Number.isFinite(w) && Number.isFinite(h)) {
+      onUpdateSettings({ width: w, height: h });
+    }
+  };
+
+  const handleCopyPrompt = async (text: string, ts: number) => {
+    const ok = await safeCopyToClipboard(text);
+    if (ok) {
+      setCopiedKey(ts);
+      setTimeout(() => setCopiedKey(null), 1800);
+    }
+  };
+
+  return (
+    <div className="flex-1 h-full overflow-y-auto bg-slate-950 p-6 md:p-8 custom-scrollbar">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-white flex items-center gap-3">
+              <Cloud className="text-sky-400" size={28} />
+              Cloudflare Workers AI Studio
+            </h1>
+            <p className="text-slate-400 text-sm mt-1">
+              Select a Workers AI image model, tune generation controls, and render directly from your prompt.
+            </p>
+          </div>
+        </div>
+
+        {configured === false && (
+          <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-sm">
+            <Info size={18} className="shrink-0 mt-0.5 text-amber-400" />
+            <div className="space-y-1">
+              <p className="font-semibold text-amber-100">Cloudflare credentials needed on the server</p>
+              <p className="text-xs leading-relaxed text-amber-200/90">
+                Set <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+                <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets). Credentials stay strictly server-side and are never exposed in the browser.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Model Selection Grid */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Choose Image Model ({models.length})
+              </h2>
+              {selectedModel && (
+                <span className="text-[11px] font-mono text-sky-400 truncate max-w-[260px]">
+                  {selectedModel.id}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {models.map((model) => {
+                const isSelected = model.id === selectedModel?.id;
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    onClick={() => onSelectModel(model.id)}
+                    className={`text-left p-4 rounded-xl border transition-all flex flex-col gap-2 ${
+                      isSelected
+                        ? 'bg-sky-950/40 border-sky-500 shadow-lg shadow-sky-500/10'
+                        : 'bg-slate-900/50 border-slate-800 hover:border-slate-600 hover:bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 w-full">
+                      <div>
+                        <div className="text-sm font-bold text-white flex items-center gap-1.5">
+                          {model.name}
+                          {isSelected && <CheckCircle2 size={14} className="text-sky-400 shrink-0" />}
+                        </div>
+                        <div className="text-[11px] text-slate-400">{model.provider}</div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border shrink-0 ${
+                          isSelected
+                            ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}
+                      >
+                        {model.badge}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-400 leading-relaxed">{model.description}</p>
+
+                    <div className="mt-auto pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono text-slate-500">
+                      <span>{model.inputFormat}</span>
+                      {model.supportsDimensions && <span>• size</span>}
+                      {model.supportsSteps && <span>• steps</span>}
+                      {model.supportsNegativePrompt && <span>• neg</span>}
+                      {model.supportsSeed && <span>• seed</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Prompt & Generation Controls */}
+          <div className="lg:col-span-5 bg-slate-900/60 border border-slate-800 rounded-2xl p-5 space-y-4 sticky top-6 shadow-xl">
+            <div className="space-y-1.5">
+              <label htmlFor="cf-studio-prompt" className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                Prompt
+              </label>
+              <textarea
+                id="cf-studio-prompt"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Describe the image you want to generate, or click blocks in the sidebar library..."
+                className="w-full h-36 bg-slate-950 border border-slate-700 rounded-xl p-3.5 text-sm font-mono text-slate-200 focus:outline-none focus:border-sky-500 resize-none"
+              />
+            </div>
+
+            {selectedModel && (
+              <div className="space-y-4 pt-2 border-t border-slate-800">
+                <div className="space-y-1">
+                  <label htmlFor="cf-studio-size" className="block text-xs font-semibold text-slate-300">
+                    Resolution
+                  </label>
+                  <select
+                    id="cf-studio-size"
+                    value={`${settings.width}x${settings.height}`}
+                    disabled={!selectedModel.supportsDimensions}
+                    onChange={(e) => handleResolutionChange(e.target.value)}
+                    className={`w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none ${
+                      selectedModel.supportsDimensions
+                        ? 'text-slate-100 focus:border-sky-500'
+                        : 'text-slate-600 cursor-not-allowed'
+                    }`}
+                  >
+                    {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => (
+                      <option key={preset.label} value={`${preset.width}x${preset.height}`}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedModel.supportsSteps && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <label htmlFor="cf-studio-steps" className="text-slate-300 font-semibold">
+                        Inference Steps
+                      </label>
+                      <span className="font-mono text-slate-200">{settings.steps}</span>
+                    </div>
+                    <input
+                      id="cf-studio-steps"
+                      type="range"
+                      min={selectedModel.minSteps}
+                      max={selectedModel.maxSteps}
+                      value={settings.steps}
+                      onChange={(e) => onUpdateSettings({ steps: Number(e.target.value) })}
+                      className="w-full accent-sky-500"
+                    />
+                  </div>
+                )}
+
+                {selectedModel.supportsGuidance && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <label htmlFor="cf-studio-guidance" className="text-slate-300 font-semibold">
+                        Guidance Scale
+                      </label>
+                      <span className="font-mono text-slate-200">{settings.guidance.toFixed(1)}</span>
+                    </div>
+                    <input
+                      id="cf-studio-guidance"
+                      type="range"
+                      min={1}
+                      max={20}
+                      step={0.5}
+                      value={settings.guidance}
+                      onChange={(e) => onUpdateSettings({ guidance: Number(e.target.value) })}
+                      className="w-full accent-sky-500"
+                    />
+                  </div>
+                )}
+
+                {selectedModel.supportsNegativePrompt && (
+                  <div className="space-y-1">
+                    <label htmlFor="cf-studio-neg" className="block text-xs font-semibold text-slate-300">
+                      Negative Prompt
+                    </label>
+                    <input
+                      id="cf-studio-neg"
+                      type="text"
+                      value={settings.negativePrompt}
+                      onChange={(e) => onUpdateSettings({ negativePrompt: e.target.value })}
+                      placeholder="blurry, watermark, low contrast..."
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                )}
+
+                {selectedModel.supportsSeed && (
+                  <div className="space-y-1">
+                    <label htmlFor="cf-studio-seed" className="block text-xs font-semibold text-slate-300">
+                      Seed (optional)
+                    </label>
+                    <input
+                      id="cf-studio-seed"
+                      type="number"
+                      min={0}
+                      max={4294967295}
+                      value={settings.seed}
+                      onChange={(e) => onUpdateSettings({ seed: e.target.value })}
+                      placeholder="Random"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {error && (
+              <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
+                <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+                <span className="leading-relaxed">{error}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onGenerate}
+              disabled={!canGenerate}
+              className={`w-full py-3 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-lg ${
+                !canGenerate
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-sky-600 hover:bg-sky-500 text-white shadow-sky-600/20 active:scale-[0.99]'
+              }`}
+            >
+              {isGenerating ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
+              {isGenerating
+                ? `Generating with ${selectedModel?.name || 'Workers AI'}...`
+                : `Generate with ${selectedModel?.name || 'Workers AI'}`}
+            </button>
+          </div>
+        </div>
+
+        {/* Session Gallery */}
+        <div className="space-y-3 pt-4 border-t border-slate-800">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <ImageIcon size={14} className="text-sky-400" />
+            Generated Images ({images.length})
+          </h2>
+
+          {images.length === 0 ? (
+            <div className="border border-dashed border-slate-800 rounded-2xl p-10 text-center text-slate-500">
+              <ImageIcon size={28} className="mx-auto mb-2 opacity-30" />
+              <p className="text-sm font-medium text-slate-400">No generated images yet</p>
+              <p className="text-xs mt-1">Select a Cloudflare Workers AI model above and click Generate.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {images.map((img) => (
+                <div
+                  key={img.timestamp}
+                  className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-lg"
+                >
+                  <div className="aspect-square bg-slate-950 overflow-hidden">
+                    <img
+                      src={img.url}
+                      alt={img.prompt}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="p-3.5 space-y-2.5 flex-1 flex flex-col">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-100 truncate">
+                        {img.modelName || img.model || 'Workers AI'}
+                      </span>
+                      {img.durationMs !== undefined && (
+                        <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                          {(img.durationMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-mono text-slate-400 line-clamp-3 leading-relaxed">
+                      {img.prompt}
+                    </p>
+                    <div className="mt-auto pt-2 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => downloadDataUrlImage(img.url, img.modelName || 'cloudflare-image')}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1 transition-colors"
+                      >
+                        <Download size={12} />
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPrompt(img.prompt, img.timestamp)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 flex items-center gap-1 transition-colors"
+                      >
+                        {copiedKey === img.timestamp ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        {copiedKey === img.timestamp ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUsePromptInEditor(img.prompt)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-sky-300 flex items-center gap-1 transition-colors"
+                        title="Open prompt in Editor"
+                      >
+                        <ArrowUpRight size={12} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteImage(img.timestamp)}
+                        className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 transition-colors"
+                        title="Remove image"
+                        aria-label="Remove generated image"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -39,10 +39,16 @@ export interface CharacterSubBlock {
 }
 
 export interface GeneratedImage {
+  id?: string;
   url: string;
   prompt: string;
   timestamp: number;
   seed?: number;
+  model?: string;
+  modelName?: string;
+  width?: number;
+  height?: number;
+  durationMs?: number;
 }
 
 export interface SavedImage extends GeneratedImage {

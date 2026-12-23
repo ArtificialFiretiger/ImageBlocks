@@ -1,0 +1,346 @@
+import React, { useState } from 'react';
+import {
+  Cloud,
+  Sparkles,
+  Loader2,
+  SlidersHorizontal,
+  Download,
+  AlertCircle,
+  ExternalLink,
+  Copy,
+  Check,
+  Info,
+  Image as ImageIcon,
+} from 'lucide-react';
+import {
+  CLOUDFLARE_RESOLUTION_PRESETS,
+  type CloudflareImageModel,
+} from '../data/cloudflareModels';
+import { type GeneratedImage } from '../types';
+import { downloadDataUrlImage } from '../services/cloudflare';
+import { safeCopyToClipboard } from '../services/textUtils';
+
+export interface CloudflareGenerationSettings {
+  selectedModelId: string;
+  width: number;
+  height: number;
+  steps: number;
+  guidance: number;
+  negativePrompt: string;
+  seed: string;
+}
+
+interface CloudflareQuickBarProps {
+  prompt: string;
+  models: CloudflareImageModel[];
+  configured: boolean | null;
+  settings: CloudflareGenerationSettings;
+  onSelectModel: (modelId: string) => void;
+  onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
+  onGenerate: () => void;
+  isGenerating: boolean;
+  error: string | null;
+  latestImage: GeneratedImage | null;
+  onOpenStudio: () => void;
+}
+
+export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
+  prompt,
+  models,
+  configured,
+  settings,
+  onSelectModel,
+  onUpdateSettings,
+  onGenerate,
+  isGenerating,
+  error,
+  latestImage,
+  onOpenStudio,
+}) => {
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
+  const canGenerate = Boolean(prompt.trim()) && !isGenerating;
+
+  const handleResolutionChange = (value: string) => {
+    const [w, h] = value.split('x').map(Number);
+    if (Number.isFinite(w) && Number.isFinite(h)) {
+      onUpdateSettings({ width: w, height: h });
+    }
+  };
+
+  const handleCopyImagePrompt = async () => {
+    if (!latestImage?.prompt) return;
+    const ok = await safeCopyToClipboard(latestImage.prompt);
+    if (ok) {
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
+    }
+  };
+
+  const resolutionValue = `${settings.width}x${settings.height}`;
+
+  return (
+    <div className="mt-4 bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-4 shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="p-1.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-400">
+            <Cloud size={16} />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-white leading-tight">Cloudflare Workers AI</h2>
+            <p className="text-[11px] text-slate-400">
+              Choose an image model and generate directly from your prompt.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenStudio}
+          className="self-start sm:self-auto px-3 py-1.5 rounded-lg text-[11px] font-semibold text-sky-300 bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 transition-colors flex items-center gap-1.5"
+        >
+          <ExternalLink size={12} />
+          Open Model Studio
+        </button>
+      </div>
+
+      {configured === false && (
+        <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs">
+          <Info size={15} className="shrink-0 mt-0.5 text-amber-400" />
+          <p className="leading-relaxed">
+            Server credentials aren&apos;t set yet. Add <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+            <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets) to generate live images.
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div className="md:col-span-6 space-y-1">
+          <label htmlFor="cf-editor-model" className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Image Model
+          </label>
+          <select
+            id="cf-editor-model"
+            value={selectedModel?.id || ''}
+            onChange={(e) => onSelectModel(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-700 hover:border-slate-600 focus:border-sky-500 rounded-lg px-3 py-2.5 text-sm text-slate-100 focus:outline-none transition-colors"
+          >
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} — {m.provider} ({m.badge})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="md:col-span-3 space-y-1">
+          <label htmlFor="cf-editor-size" className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Resolution
+          </label>
+          <select
+            id="cf-editor-size"
+            value={resolutionValue}
+            disabled={!selectedModel?.supportsDimensions}
+            onChange={(e) => handleResolutionChange(e.target.value)}
+            className={`w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none transition-colors ${
+              selectedModel?.supportsDimensions
+                ? 'text-slate-100 hover:border-slate-600 focus:border-sky-500'
+                : 'text-slate-600 cursor-not-allowed'
+            }`}
+          >
+            {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => (
+              <option key={preset.label} value={`${preset.width}x${preset.height}`}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="md:col-span-3 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className={`px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors flex items-center justify-center ${
+              showAdvanced
+                ? 'bg-slate-800 border-sky-500/50 text-sky-300'
+                : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600'
+            }`}
+            title="Model parameters"
+            aria-label="Toggle advanced model parameters"
+          >
+            <SlidersHorizontal size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onGenerate}
+            disabled={!canGenerate}
+            className={`flex-1 px-4 py-2.5 rounded-lg font-semibold text-sm transition-all flex items-center justify-center gap-2 shadow-lg ${
+              !canGenerate
+                ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                : 'bg-sky-600 hover:bg-sky-500 text-white shadow-sky-600/20 active:scale-95'
+            }`}
+          >
+            {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {isGenerating ? 'Generating...' : 'Generate'}
+          </button>
+        </div>
+      </div>
+
+      {selectedModel && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span>{selectedModel.description}</span>
+          <span className="font-mono text-[10px] text-slate-500">{selectedModel.id}</span>
+        </div>
+      )}
+
+      {showAdvanced && selectedModel && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
+          {selectedModel.supportsSteps && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs">
+                <label htmlFor="cf-editor-steps" className="text-slate-400 font-medium">
+                  Steps
+                </label>
+                <span className="font-mono text-slate-200">{settings.steps}</span>
+              </div>
+              <input
+                id="cf-editor-steps"
+                type="range"
+                min={selectedModel.minSteps}
+                max={selectedModel.maxSteps}
+                value={settings.steps}
+                onChange={(e) => onUpdateSettings({ steps: Number(e.target.value) })}
+                className="w-full accent-sky-500"
+              />
+            </div>
+          )}
+
+          {selectedModel.supportsGuidance && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs">
+                <label htmlFor="cf-editor-guidance" className="text-slate-400 font-medium">
+                  Guidance Scale
+                </label>
+                <span className="font-mono text-slate-200">{settings.guidance.toFixed(1)}</span>
+              </div>
+              <input
+                id="cf-editor-guidance"
+                type="range"
+                min={1}
+                max={20}
+                step={0.5}
+                value={settings.guidance}
+                onChange={(e) => onUpdateSettings({ guidance: Number(e.target.value) })}
+                className="w-full accent-sky-500"
+              />
+            </div>
+          )}
+
+          {selectedModel.supportsNegativePrompt && (
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="cf-editor-neg" className="block text-xs text-slate-400 font-medium">
+                Negative Prompt
+              </label>
+              <input
+                id="cf-editor-neg"
+                type="text"
+                value={settings.negativePrompt}
+                onChange={(e) => onUpdateSettings({ negativePrompt: e.target.value })}
+                placeholder="blurry, low quality, distorted anatomy..."
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+              />
+            </div>
+          )}
+
+          {selectedModel.supportsSeed && (
+            <div className="space-y-1">
+              <label htmlFor="cf-editor-seed" className="block text-xs text-slate-400 font-medium">
+                Seed (optional)
+              </label>
+              <input
+                id="cf-editor-seed"
+                type="number"
+                min={0}
+                max={4294967295}
+                value={settings.seed}
+                onChange={(e) => onUpdateSettings({ seed: e.target.value })}
+                placeholder="Random"
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500"
+              />
+            </div>
+          )}
+
+          {!selectedModel.supportsSteps &&
+            !selectedModel.supportsGuidance &&
+            !selectedModel.supportsNegativePrompt &&
+            !selectedModel.supportsSeed && (
+              <p className="text-xs text-slate-500 sm:col-span-2">
+                {selectedModel.name} uses optimized fixed inference settings—adjust resolution above or pick another model for custom controls.
+              </p>
+            )}
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
+          <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+          <span className="leading-relaxed">{error}</span>
+        </div>
+      )}
+
+      {latestImage && (
+        <div className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row gap-4 items-start">
+          <div className="w-full sm:w-44 aspect-square rounded-lg overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
+            <img
+              src={latestImage.url}
+              alt={latestImage.prompt}
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="flex-1 min-w-0 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-white flex items-center gap-1.5">
+                <ImageIcon size={13} className="text-sky-400" />
+                {latestImage.modelName || latestImage.model || 'Cloudflare Workers AI'}
+              </span>
+              {latestImage.durationMs !== undefined && (
+                <span className="text-[11px] font-mono text-slate-400">
+                  {(latestImage.durationMs / 1000).toFixed(1)}s
+                </span>
+              )}
+              {latestImage.width && latestImage.height && (
+                <span className="text-[11px] font-mono text-slate-500">
+                  {latestImage.width}×{latestImage.height}
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-mono text-slate-300 line-clamp-3 leading-relaxed">
+              {latestImage.prompt}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => downloadDataUrlImage(latestImage.url, latestImage.modelName || 'cloudflare-image')}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
+              >
+                <Download size={13} />
+                Download
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyImagePrompt}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors"
+              >
+                {copiedPrompt ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                {copiedPrompt ? 'Copied' : 'Copy Prompt'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

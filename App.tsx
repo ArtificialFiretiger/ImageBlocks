@@ -8,12 +8,20 @@ import { NatureGenerator } from './components/NatureGenerator';
 import { SciFiGenerator } from './components/SciFiGenerator';
 import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
+import { CloudflareStudio } from './components/CloudflareStudio';
+import { type CloudflareGenerationSettings } from './components/CloudflareQuickBar';
 import { BlockModal } from './components/BlockModal';
-import { PromptBlock, BlockFormData, ViewMode } from './types';
+import { PromptBlock, BlockFormData, ViewMode, type GeneratedImage } from './types';
 import { getBlocks, saveBlock, saveBlocksBatch, updateBlock, deleteBlock, exportData, importData } from './services/storage';
 import { ALL_DEFAULT_BLOCKS, DEFAULT_CORE_PACK_BLOCKS } from './services/defaults';
+import {
+  CLOUDFLARE_IMAGE_MODELS,
+  DEFAULT_CLOUDFLARE_MODEL_ID,
+  type CloudflareImageModel,
+} from './data/cloudflareModels';
+import { fetchCloudflareModels, generateCloudflareImage } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -28,6 +36,91 @@ const App: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const seedingRef = useRef(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+
+  // Cloudflare Workers AI shared state
+  const [cfModels, setCfModels] = useState<CloudflareImageModel[]>(CLOUDFLARE_IMAGE_MODELS);
+  const [cfConfigured, setCfConfigured] = useState<boolean | null>(null);
+  const [cfSettings, setCfSettings] = useState<CloudflareGenerationSettings>(() => {
+    const firstModel = CLOUDFLARE_IMAGE_MODELS[0];
+    return {
+      selectedModelId: DEFAULT_CLOUDFLARE_MODEL_ID,
+      width: 1024,
+      height: 1024,
+      steps: firstModel.defaultSteps,
+      guidance: firstModel.defaultGuidance,
+      negativePrompt: '',
+      seed: '',
+    };
+  });
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchCloudflareModels().then((data) => {
+      if (!active) return;
+      setCfModels(data.models);
+      setCfConfigured(data.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSelectCloudflareModel = useCallback(
+    (modelId: string) => {
+      const target = cfModels.find((m) => m.id === modelId);
+      setGenerationError(null);
+      setCfSettings((prev) => ({
+        ...prev,
+        selectedModelId: modelId,
+        steps: target ? target.defaultSteps : prev.steps,
+        guidance: target ? target.defaultGuidance : prev.guidance,
+      }));
+    },
+    [cfModels]
+  );
+
+  const handleUpdateCloudflareSettings = useCallback((patch: Partial<CloudflareGenerationSettings>) => {
+    setCfSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleGenerateImage = useCallback(async () => {
+    const cleanPrompt = formatPromptForCopy(prompt);
+    if (!cleanPrompt || isGeneratingImage) return;
+    setIsGeneratingImage(true);
+    setGenerationError(null);
+    try {
+      const parsedSeed = cfSettings.seed.trim() !== '' ? Number(cfSettings.seed) : undefined;
+      const result = await generateCloudflareImage({
+        model: cfSettings.selectedModelId,
+        prompt: cleanPrompt,
+        negativePrompt: cfSettings.negativePrompt.trim() || undefined,
+        width: cfSettings.width,
+        height: cfSettings.height,
+        steps: cfSettings.steps,
+        guidance: cfSettings.guidance,
+        seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
+      });
+      const item: GeneratedImage = {
+        url: result.imageUrl,
+        prompt: cleanPrompt,
+        timestamp: Date.now(),
+        model: result.model,
+        modelName: result.modelName,
+        width: result.width,
+        height: result.height,
+        seed: result.seed,
+        durationMs: result.durationMs,
+      };
+      setGeneratedImages((prev) => [item, ...prev].slice(0, 24));
+    } catch (err) {
+      setGenerationError(err instanceof Error ? err.message : 'Image generation failed.');
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  }, [prompt, isGeneratingImage, cfSettings]);
 
   useEffect(() => {
     const handleFallback = (e: Event) => {
@@ -210,6 +303,16 @@ const App: React.FC = () => {
                   <Shield size={14} /> Marvel
                 </button>
               </div>
+              <button
+                onClick={() => setViewMode(ViewMode.GALLERY)}
+                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                  viewMode === ViewMode.GALLERY
+                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
+                    : 'text-sky-400/90 hover:text-white bg-sky-950/30 hover:bg-sky-900/40 border border-sky-500/20'
+                }`}
+              >
+                <Cloud size={14} /> Cloudflare AI Models
+              </button>
            </div>
            <BlockLibrary 
              blocks={blocks} 
@@ -242,6 +345,35 @@ const App: React.FC = () => {
             onRandomize={handleRandomizePrompt} 
             onSaveAsBlock={handleCanvasSaveAsBlock}
             refreshTrigger={refreshHistoryTrigger}
+            cloudflareModels={cfModels}
+            cloudflareConfigured={cfConfigured}
+            cloudflareSettings={cfSettings}
+            onSelectCloudflareModel={handleSelectCloudflareModel}
+            onUpdateCloudflareSettings={handleUpdateCloudflareSettings}
+            onGenerateImage={handleGenerateImage}
+            isGeneratingImage={isGeneratingImage}
+            generationError={generationError}
+            latestImage={generatedImages[0] || null}
+            onOpenStudio={() => setViewMode(ViewMode.GALLERY)}
+          />
+        ) : viewMode === ViewMode.GALLERY ? (
+          <CloudflareStudio
+            prompt={prompt}
+            setPrompt={setPrompt}
+            models={cfModels}
+            configured={cfConfigured}
+            settings={cfSettings}
+            onSelectModel={handleSelectCloudflareModel}
+            onUpdateSettings={handleUpdateCloudflareSettings}
+            onGenerate={handleGenerateImage}
+            isGenerating={isGeneratingImage}
+            error={generationError}
+            images={generatedImages}
+            onDeleteImage={(ts) => setGeneratedImages((prev) => prev.filter((img) => img.timestamp !== ts))}
+            onUsePromptInEditor={(text) => {
+              setPrompt(formatPromptForCopy(text));
+              setViewMode(ViewMode.EDITOR);
+            }}
           />
         ) : viewMode === ViewMode.CHARACTER_GEN ? (
           <CharacterGenerator onSaveBlock={handleSaveBlock} />

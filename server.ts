@@ -1,0 +1,374 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import type { Request, Response } from 'express';
+import {
+  CLOUDFLARE_IMAGE_MODELS,
+  CLOUDFLARE_MODEL_MAP,
+  type CloudflareImageModel,
+} from './data/cloudflareModels.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Lightweight .env loader (does not overwrite already-set process.env vars)
+function loadLocalEnv(filename: string): void {
+  const filePath = path.resolve(__dirname, filename);
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eqIndex = line.indexOf('=');
+      if (eqIndex <= 0) continue;
+      const key = line.slice(0, eqIndex).trim();
+      if (!/^[A-Z0-9_]+$/.test(key) || process.env[key] !== undefined) continue;
+      let val = line.slice(eqIndex + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+    }
+  } catch {
+    // Ignore unreadable local env files
+  }
+}
+
+loadLocalEnv('.env.local');
+loadLocalEnv('.env');
+
+const PORT = Number(process.env.PORT) || 3000;
+const BASE_PATH = '/imageblocks';
+const MAX_PROMPT_LENGTH = 4000;
+const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
+const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 60_000;
+
+function getCloudflareCredentials(): { accountId: string; apiToken: string } | null {
+  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+  const apiToken = (process.env.CLOUDFLARE_API_TOKEN || '').trim();
+  if (!accountId || !apiToken) return null;
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(accountId)) return null;
+  return { accountId, apiToken };
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
+function clampFloat(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Number(num.toFixed(2))));
+}
+
+function detectImageMimeFromBase64(base64: string): 'image/png' | 'image/jpeg' | 'image/webp' {
+  const prefix = base64.slice(0, 16);
+  if (prefix.startsWith('/9j/')) return 'image/jpeg';
+  if (prefix.startsWith('iVBORw0KGgo')) return 'image/png';
+  if (prefix.startsWith('UklGR')) return 'image/webp';
+  return 'image/png';
+}
+
+function sanitizeImageMime(contentType: string): 'image/png' | 'image/jpeg' | 'image/webp' | null {
+  const normalized = contentType.split(';')[0].trim().toLowerCase();
+  if (normalized === 'image/png' || normalized === 'image/jpeg' || normalized === 'image/webp') {
+    return normalized;
+  }
+  return null;
+}
+
+function buildCloudflareRequest(
+  modelDef: CloudflareImageModel,
+  params: {
+    prompt: string;
+    negativePrompt?: string;
+    width: number;
+    height: number;
+    steps: number;
+    guidance: number;
+    seed?: number;
+  }
+): { body: string | FormData; headers: Record<string, string> } {
+  if (modelDef.inputFormat === 'multipart') {
+    const form = new FormData();
+    form.append('prompt', params.prompt);
+    if (modelDef.supportsDimensions) {
+      form.append('width', String(params.width));
+      form.append('height', String(params.height));
+    }
+    if (modelDef.supportsSteps) {
+      form.append(modelDef.stepsParamName, String(params.steps));
+    }
+    return { body: form, headers: {} };
+  }
+
+  const payload: Record<string, unknown> = { prompt: params.prompt };
+
+  if (modelDef.supportsDimensions) {
+    payload.width = params.width;
+    payload.height = params.height;
+  }
+  if (modelDef.supportsSteps) {
+    payload[modelDef.stepsParamName] = params.steps;
+  }
+  if (modelDef.supportsGuidance) {
+    payload.guidance = params.guidance;
+  }
+  if (modelDef.supportsNegativePrompt && params.negativePrompt) {
+    payload.negative_prompt = params.negativePrompt;
+  }
+  if (modelDef.supportsSeed && params.seed !== undefined) {
+    payload.seed = params.seed;
+  }
+
+  return {
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+  };
+}
+
+const cloudflareRouter = express.Router();
+
+cloudflareRouter.get('/models', (_req: Request, res: Response) => {
+  const configured = Boolean(getCloudflareCredentials());
+  res.json({
+    configured,
+    models: CLOUDFLARE_IMAGE_MODELS,
+  });
+});
+
+cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
+  const creds = getCloudflareCredentials();
+  if (!creds) {
+    res.status(503).json({
+      error:
+        'Cloudflare Workers AI is not configured. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server environment variables (Settings → Secrets).',
+      code: 'NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  const rawBody = req.body;
+  if (!rawBody || typeof rawBody !== 'object') {
+    res.status(400).json({ error: 'Invalid request body.' });
+    return;
+  }
+
+  const { model, prompt, negativePrompt, width, height, steps, guidance, seed } =
+    rawBody as Record<string, unknown>;
+
+  if (typeof model !== 'string' || !Object.prototype.hasOwnProperty.call(CLOUDFLARE_MODEL_MAP, model)) {
+    res.status(400).json({ error: 'Selected model is not in the supported Cloudflare Workers AI catalog.' });
+    return;
+  }
+
+  const modelDef = CLOUDFLARE_MODEL_MAP[model];
+
+  if (typeof prompt !== 'string') {
+    res.status(400).json({ error: 'Prompt must be a text string.' });
+    return;
+  }
+
+  const cleanPrompt = prompt.trim();
+  if (!cleanPrompt) {
+    res.status(400).json({ error: 'Prompt cannot be empty.' });
+    return;
+  }
+  if (cleanPrompt.length > MAX_PROMPT_LENGTH) {
+    res.status(400).json({ error: `Prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
+    return;
+  }
+
+  const cleanNegativePrompt =
+    typeof negativePrompt === 'string'
+      ? negativePrompt.trim().slice(0, MAX_NEGATIVE_PROMPT_LENGTH)
+      : undefined;
+
+  // Snap dimensions to multiples of 16 within safe range
+  const safeWidth = Math.round(clampInt(width, 256, 1536, 1024) / 16) * 16;
+  const safeHeight = Math.round(clampInt(height, 256, 1536, 1024) / 16) * 16;
+  const safeSteps = clampInt(steps, modelDef.minSteps, modelDef.maxSteps, modelDef.defaultSteps);
+  const safeGuidance = clampFloat(guidance, 1, 20, modelDef.defaultGuidance);
+
+  let safeSeed: number | undefined;
+  if (seed !== undefined && seed !== null && seed !== '') {
+    const parsedSeed = Number(seed);
+    if (!Number.isInteger(parsedSeed) || parsedSeed < 0 || parsedSeed > 4_294_967_295) {
+      res.status(400).json({ error: 'Seed must be an integer between 0 and 4294967295.' });
+      return;
+    }
+    safeSeed = parsedSeed;
+  }
+
+  const { body, headers } = buildCloudflareRequest(modelDef, {
+    prompt: cleanPrompt,
+    negativePrompt: cleanNegativePrompt,
+    width: safeWidth,
+    height: safeHeight,
+    steps: safeSteps,
+    guidance: safeGuidance,
+    seed: safeSeed,
+  });
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+    creds.accountId
+  )}/ai/run/${modelDef.id}`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const startedAt = Date.now();
+
+  try {
+    const cfResponse = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.apiToken}`,
+        ...headers,
+      },
+      body,
+      signal: controller.signal,
+    });
+
+    const contentType = cfResponse.headers.get('content-type') || '';
+
+    if (!cfResponse.ok) {
+      let friendlyMessage = `Cloudflare Workers AI returned HTTP ${cfResponse.status}.`;
+      try {
+        if (contentType.includes('application/json')) {
+          const errJson = (await cfResponse.json()) as { errors?: Array<{ message?: string }> };
+          const apiMsg = errJson?.errors?.[0]?.message;
+          if (typeof apiMsg === 'string' && apiMsg.trim()) {
+            friendlyMessage = apiMsg.trim().slice(0, 300);
+          }
+        }
+      } catch {
+        // Keep generic HTTP message
+      }
+      res.status(cfResponse.status >= 400 && cfResponse.status < 600 ? cfResponse.status : 502).json({
+        error: friendlyMessage,
+      });
+      return;
+    }
+
+    const durationMs = Date.now() - startedAt;
+    const directMime = sanitizeImageMime(contentType);
+
+    if (directMime) {
+      const arrayBuf = await cfResponse.arrayBuffer();
+      if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_RESPONSE_BYTES) {
+        res.status(502).json({ error: 'Received invalid or oversized image from Cloudflare Workers AI.' });
+        return;
+      }
+      const base64 = Buffer.from(arrayBuf).toString('base64');
+      res.json({
+        imageUrl: `data:${directMime};base64,${base64}`,
+        model: modelDef.id,
+        modelName: modelDef.name,
+        width: modelDef.supportsDimensions ? safeWidth : undefined,
+        height: modelDef.supportsDimensions ? safeHeight : undefined,
+        seed: modelDef.supportsSeed ? safeSeed : undefined,
+        durationMs,
+      });
+      return;
+    }
+
+    const json = (await cfResponse.json()) as {
+      success?: boolean;
+      result?: { image?: string };
+      errors?: Array<{ message?: string }>;
+    };
+
+    const rawImage = json?.result?.image;
+    if (typeof rawImage !== 'string' || !rawImage.trim()) {
+      const apiMsg = json?.errors?.[0]?.message;
+      res.status(502).json({
+        error:
+          typeof apiMsg === 'string' && apiMsg.trim()
+            ? apiMsg.trim().slice(0, 300)
+            : 'Cloudflare Workers AI did not return an image payload.',
+      });
+      return;
+    }
+
+    const cleanedBase64 = rawImage.replace(/^data:image\/(?:png|jpeg|webp);base64,/i, '').trim();
+    if (!/^[A-Za-z0-9+/=\r\n]+$/.test(cleanedBase64) || cleanedBase64.length > MAX_RESPONSE_BYTES * 1.4) {
+      res.status(502).json({ error: 'Received invalid image encoding from Cloudflare Workers AI.' });
+      return;
+    }
+
+    const detectedMime = detectImageMimeFromBase64(cleanedBase64);
+    res.json({
+      imageUrl: `data:${detectedMime};base64,${cleanedBase64}`,
+      model: modelDef.id,
+      modelName: modelDef.name,
+      width: modelDef.supportsDimensions ? safeWidth : undefined,
+      height: modelDef.supportsDimensions ? safeHeight : undefined,
+      seed: modelDef.supportsSeed ? safeSeed : undefined,
+      durationMs,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      res.status(504).json({ error: 'Image generation timed out waiting for Cloudflare Workers AI.' });
+      return;
+    }
+    console.error('Cloudflare Workers AI proxy error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(502).json({ error: 'Failed to connect to Cloudflare Workers AI.' });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
+async function startServer(): Promise<void> {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '1mb' }));
+
+  // Mount proxy under both root /api and Vite base path /imageblocks/api
+  app.use('/api/cloudflare', cloudflareRouter);
+  app.use(`${BASE_PATH}/api/cloudflare`, cloudflareRouter);
+
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.get('/', (_req: Request, res: Response) => {
+      res.redirect(302, `${BASE_PATH}/`);
+    });
+    app.use(BASE_PATH, express.static(distDir));
+    app.use((req: Request, res: Response, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (req.path.startsWith('/api/') || req.path.startsWith(`${BASE_PATH}/api/`)) {
+        res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PromptForge server running at http://localhost:${PORT}${BASE_PATH}/`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

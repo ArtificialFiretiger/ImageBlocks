@@ -1,8 +1,10 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus } from 'lucide-react';
 import { getHistory, clearHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts } from '../services/storage';
-import { SavedPrompt } from '../types';
+import { SavedPrompt, type GeneratedImage } from '../types';
 import { formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
+import { type CloudflareImageModel } from '../data/cloudflareModels';
+import { CloudflareQuickBar, type CloudflareGenerationSettings } from './CloudflareQuickBar';
 
 interface PromptCanvasProps {
   prompt: string;
@@ -10,6 +12,16 @@ interface PromptCanvasProps {
   onRandomize: () => void;
   onSaveAsBlock?: () => void;
   refreshTrigger?: number;
+  cloudflareModels?: CloudflareImageModel[];
+  cloudflareConfigured?: boolean | null;
+  cloudflareSettings?: CloudflareGenerationSettings;
+  onSelectCloudflareModel?: (modelId: string) => void;
+  onUpdateCloudflareSettings?: (patch: Partial<CloudflareGenerationSettings>) => void;
+  onGenerateImage?: () => void;
+  isGeneratingImage?: boolean;
+  generationError?: string | null;
+  latestImage?: GeneratedImage | null;
+  onOpenStudio?: () => void;
 }
 
 export const PromptCanvas: React.FC<PromptCanvasProps> = ({
@@ -17,7 +29,17 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   setPrompt,
   onRandomize,
   onSaveAsBlock,
-  refreshTrigger = 0
+  refreshTrigger = 0,
+  cloudflareModels,
+  cloudflareConfigured = null,
+  cloudflareSettings,
+  onSelectCloudflareModel,
+  onUpdateCloudflareSettings,
+  onGenerateImage,
+  isGeneratingImage = false,
+  generationError = null,
+  latestImage = null,
+  onOpenStudio,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -249,6 +271,27 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
               Save to Vault
             </button>
           </div>
+
+          {cloudflareModels &&
+            cloudflareSettings &&
+            onSelectCloudflareModel &&
+            onUpdateCloudflareSettings &&
+            onGenerateImage &&
+            onOpenStudio && (
+              <CloudflareQuickBar
+                prompt={prompt}
+                models={cloudflareModels}
+                configured={cloudflareConfigured}
+                settings={cloudflareSettings}
+                onSelectModel={onSelectCloudflareModel}
+                onUpdateSettings={onUpdateCloudflareSettings}
+                onGenerate={onGenerateImage}
+                isGenerating={isGeneratingImage}
+                error={generationError}
+                latestImage={latestImage}
+                onOpenStudio={onOpenStudio}
+              />
+            )}
         </div>
       </div>
 
