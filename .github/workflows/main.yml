@@ -26,6 +26,7 @@ jobs:
         run: |
           ls -la dist
           test -f dist/index.html
+          test -f dist/imagegen.php
       - name: FTP Deploy
         env:
           FTP_HOST: ${{ secrets.FTP_SERVER }}

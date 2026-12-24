@@ -1,11 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Save, RotateCcw, Cloud, Mountain, Eye, Layers, Check, Box, Dices, Copy, List, Sun, TreePine, Waves } from 'lucide-react';
 import { BlockFormData } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface LandscapeGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -64,7 +65,7 @@ const ENHANCERS = [
   'masterpiece composition', 'fine-grain detail', 'high dynamic range'
 ];
 
-export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBlock }) => {
+export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     environment: '',
     biome: '',
@@ -129,10 +130,19 @@ export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBl
     });
   }, [inputs, selectedModifiers, selectedEnhancers]);
 
+  const hasEmittedPromptRef = useRef(false);
+
   useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-  }, [result]);
+    if (result) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(result));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [result, onPromptChange]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

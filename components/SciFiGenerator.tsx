@@ -1,11 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Save, RotateCcw, Rocket, Zap, Eye, Layers, Check, Send, Box, Dices, Copy, List, Globe, Cpu, Component } from 'lucide-react';
 import { BlockFormData } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface SciFiGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -74,7 +75,7 @@ const ENHANCERS = [
     'Perfect composition', 'Hyper-realistic textures', 'Professional color grading'
 ];
 
-export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) => {
+export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     subject: '',
     action: '',
@@ -139,10 +140,19 @@ export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock }) =
     });
   }, [inputs, selectedModifiers, selectedEnhancers]);
 
+  const hasEmittedPromptRef = useRef(false);
+
   useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-  }, [result]);
+    if (result) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(result));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [result, onPromptChange]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

@@ -11,6 +11,10 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+cloudflare-config.php
 
 # Editor directories and files
 .vscode/*

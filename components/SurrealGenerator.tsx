@@ -1,11 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Save, RotateCcw, Cloud, Moon, Wind, Eye, Zap, Layers, Check, Send, Box, Dices, Copy, List } from 'lucide-react';
 import { BlockFormData } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface SurrealGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -174,7 +175,7 @@ const ENHANCERS = [
   'ray-traced reflections', 'painterly realism', 'cinematic color grading', 'shallow depth of field'
 ];
 
-export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock }) => {
+export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     subject: '',
     transformation: '',
@@ -239,10 +240,19 @@ export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock 
     });
   }, [inputs, selectedModifiers, selectedEnhancers]);
 
+  const hasEmittedPromptRef = useRef(false);
+
   useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-  }, [result]);
+    if (result) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(result));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [result, onPromptChange]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

@@ -1,11 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Save, RotateCcw, Navigation, Eye, Zap, Layers, Check, Send, Dices, Copy, List, Sun, Mountain, Globe } from 'lucide-react';
 import { BlockFormData } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface DroneGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -126,7 +127,7 @@ const ENHANCERS = [
   'Ray-traced reflections', 'High dynamic range'
 ];
 
-export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock }) => {
+export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     focus: '',
     movement: '',
@@ -191,10 +192,19 @@ export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock }) =
     });
   }, [inputs, selectedModifiers, selectedEnhancers]);
 
+  const hasEmittedPromptRef = useRef(false);
+
   useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-  }, [result]);
+    if (result) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(result));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [result, onPromptChange]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

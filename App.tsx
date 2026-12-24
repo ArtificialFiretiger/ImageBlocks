@@ -263,6 +263,10 @@ const App: React.FC = () => {
     }
   }, [blocks]);
 
+  const handleExternalPromptGenerated = useCallback((generatedPrompt: string) => {
+    setPrompt(generatedPrompt);
+  }, []);
+
   const handleCloseModal = () => { setIsModalOpen(false); setEditingBlock(null); setModalInitialData(null); };
 
   return (
@@ -376,19 +380,19 @@ const App: React.FC = () => {
             }}
           />
         ) : viewMode === ViewMode.CHARACTER_GEN ? (
-          <CharacterGenerator onSaveBlock={handleSaveBlock} />
+          <CharacterGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.SURREAL_GEN ? (
-          <SurrealGenerator onSaveBlock={handleSaveBlock} />
+          <SurrealGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.LANDSCAPE_GEN ? (
-          <LandscapeGenerator onSaveBlock={handleSaveBlock} />
+          <LandscapeGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.NATURE_GEN ? (
-          <NatureGenerator onSaveBlock={handleSaveBlock} />
+          <NatureGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.SCIFI_GEN ? (
-          <SciFiGenerator onSaveBlock={handleSaveBlock} />
+          <SciFiGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.DRONE_GEN ? (
-          <DroneGenerator onSaveBlock={handleSaveBlock} />
+          <DroneGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : (
-          <MarvelGenerator onSaveBlock={handleSaveBlock} />
+          <MarvelGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         )}
       </div>
 

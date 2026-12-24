@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   User, 
   Save, 
@@ -37,11 +37,12 @@ import {
 
 interface CharacterGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBlock }) => {
+export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     genre: '',
     role: '',
@@ -176,6 +177,17 @@ export const CharacterGenerator: React.FC<CharacterGeneratorProps> = ({ onSaveBl
   }, [inputs]);
 
   const activePrompt = outputFormat === 'json' ? jsonPrompt : textPrompt;
+  const hasEmittedPromptRef = useRef(false);
+
+  useEffect(() => {
+    if (activePrompt) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(activePrompt));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [activePrompt, onPromptChange]);
 
   // Active attribute tokens for quick chips inspection
   const activeKeywordChips = useMemo(() => {

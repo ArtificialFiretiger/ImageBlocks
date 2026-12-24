@@ -29,53 +29,130 @@ export interface CloudflareGenerateResponse {
   durationMs: number;
 }
 
-function getApiBase(): string {
+type BackendMode = 'node' | 'php' | 'unknown';
+
+let detectedBackend: BackendMode = 'unknown';
+
+function getBasePath(): string {
   const viteEnv = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env;
   const base = viteEnv?.BASE_URL || '/';
-  const normalized = base.endsWith('/') ? base : `${base}/`;
-  return `${normalized}api/cloudflare`;
+  return base.endsWith('/') ? base : `${base}/`;
 }
 
-export async function fetchCloudflareModels(): Promise<CloudflareModelsResponse> {
+async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsResponse | null> {
   try {
-    const res = await fetch(`${getApiBase()}/models`, {
+    const res = await fetch(url, {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !contentType.includes('application/json')) {
+      return null;
     }
     const data = (await res.json()) as Partial<CloudflareModelsResponse>;
+    if (!Array.isArray(data.models)) {
+      return null;
+    }
     return {
       configured: Boolean(data.configured),
-      models: Array.isArray(data.models) && data.models.length > 0 ? data.models : CLOUDFLARE_IMAGE_MODELS,
+      models: data.models.length > 0 ? data.models : CLOUDFLARE_IMAGE_MODELS,
     };
   } catch {
-    return {
-      configured: false,
-      models: CLOUDFLARE_IMAGE_MODELS,
-    };
+    return null;
   }
 }
 
-export async function generateCloudflareImage(
-  payload: CloudflareGenerateRequest
-): Promise<CloudflareGenerateResponse> {
-  const res = await fetch(`${getApiBase()}/generate`, {
+export async function fetchCloudflareModels(): Promise<CloudflareModelsResponse> {
+  const base = getBasePath();
+
+  const nodeModels = await fetchModelsFromEndpoint(`${base}api/cloudflare/models`);
+  if (nodeModels) {
+    detectedBackend = 'node';
+    return nodeModels;
+  }
+
+  const phpModels = await fetchModelsFromEndpoint(`${base}imagegen.php?action=models`);
+  if (phpModels) {
+    detectedBackend = 'php';
+    return phpModels;
+  }
+
+  detectedBackend = 'unknown';
+  return {
+    configured: false,
+    models: CLOUDFLARE_IMAGE_MODELS,
+  };
+}
+
+async function postGenerate(url: string, payload: CloudflareGenerateRequest): Promise<{
+  isJsonResponse: boolean;
+  ok: boolean;
+  status: number;
+  data: Partial<CloudflareGenerateResponse> & { error?: string };
+}> {
+  const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload),
   });
+
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return {
+      isJsonResponse: false,
+      ok: false,
+      status: res.status,
+      data: {},
+    };
+  }
 
   const data = (await res.json().catch(() => ({}))) as Partial<CloudflareGenerateResponse> & {
     error?: string;
   };
 
-  if (!res.ok || !data.imageUrl) {
-    throw new Error(data.error || `Generation failed (HTTP ${res.status}).`);
+  return {
+    isJsonResponse: true,
+    ok: res.ok,
+    status: res.status,
+    data,
+  };
+}
+
+export async function generateCloudflareImage(
+  payload: CloudflareGenerateRequest
+): Promise<CloudflareGenerateResponse> {
+  const base = getBasePath();
+
+  if (detectedBackend === 'unknown') {
+    await fetchCloudflareModels();
   }
 
-  return data as CloudflareGenerateResponse;
+  const primaryUrl =
+    detectedBackend === 'php' ? `${base}imagegen.php` : `${base}api/cloudflare/generate`;
+  const fallbackUrl =
+    detectedBackend === 'php' ? `${base}api/cloudflare/generate` : `${base}imagegen.php`;
+
+  let attempt = await postGenerate(primaryUrl, payload);
+
+  if (!attempt.isJsonResponse) {
+    const fallbackAttempt = await postGenerate(fallbackUrl, payload);
+    if (fallbackAttempt.isJsonResponse) {
+      detectedBackend = fallbackUrl.endsWith('imagegen.php') ? 'php' : 'node';
+      attempt = fallbackAttempt;
+    }
+  }
+
+  if (!attempt.isJsonResponse) {
+    throw new Error(
+      'Cloudflare image proxy is unavailable on this host. Run the Node server or deploy dist/imagegen.php to a PHP-enabled server.'
+    );
+  }
+
+  if (!attempt.ok || !attempt.data.imageUrl) {
+    throw new Error(attempt.data.error || `Generation failed (HTTP ${attempt.status}).`);
+  }
+
+  return attempt.data as CloudflareGenerateResponse;
 }
 
 export function downloadDataUrlImage(dataUrl: string, filenamePrefix: string): void {

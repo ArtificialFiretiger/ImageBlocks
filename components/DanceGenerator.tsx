@@ -1,11 +1,12 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Save, RotateCcw, Laugh, Music, Eye, Layers, Check, Send, Box, Dices, Copy, List, Sun, Ghost } from 'lucide-react';
 import { BlockFormData } from '../types';
-import { cleanSpaces, safeCopyToClipboard } from '../services/textUtils';
+import { cleanSpaces, formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 
 interface DanceGeneratorProps {
   onSaveBlock: (data: BlockFormData) => void;
+  onPromptChange?: (prompt: string) => void;
 }
 
 const escapeRegExp = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -58,7 +59,7 @@ const ENHANCERS = [
   'flawless character mesh', 'high dynamic range'
 ];
 
-export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) => {
+export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     performer: '',
     style: '',
@@ -123,10 +124,19 @@ export const DanceGenerator: React.FC<DanceGeneratorProps> = ({ onSaveBlock }) =
     });
   }, [inputs, selectedModifiers, selectedEnhancers]);
 
+  const hasEmittedPromptRef = useRef(false);
+
   useEffect(() => {
     setHasSaved(false);
     setIsCopied(false);
-  }, [result]);
+    if (result) {
+      hasEmittedPromptRef.current = true;
+      onPromptChange?.(formatPromptForCopy(result));
+    } else if (hasEmittedPromptRef.current) {
+      hasEmittedPromptRef.current = false;
+      onPromptChange?.('');
+    }
+  }, [result, onPromptChange]);
 
   const handleRandomizeAndGenerate = () => {
     const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

@@ -4,7 +4,7 @@
 
 **AI PromptForge / Persona Engine** is a modular prompt engineering and creative character synthesis platform for cinematic visual generation, narrative worldbuilding, and prompt composition—now with a built-in **Cloudflare Workers AI** image generation proxy and model selector supporting FLUX.1, FLUX.2, Leonardo Phoenix/Lucid, SDXL, and DreamShaper.
 
-All prompt editing, block management, and studio generators run client-side; optional live image generation routes securely through server-side `/api/cloudflare/*` endpoints using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+All prompt editing, block management, and studio generators run client-side; optional live image generation routes securely through either `/api/cloudflare/*` (Node/Express `server.ts`) or `imagegen.php` (automatically copied into `dist/imagegen.php` for Apache/cPanel PHP hosting) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 ---
 
@@ -48,7 +48,7 @@ The left navigation rail allows instant toggling between the core editor and spe
 - **Drone FPV Studio (`Navigation`)**: Aerial choreography, flight trajectories, camera gimbal pitches, and speed profiles.
 - **Marvel & Superhero Studio (`Shield`)**: Hero archetypes, comic-accurate suits, kinetic energy FX, and superpower signatures.
 
-Each generator outside the Editor updates its prompt in real time as you click pill buttons—clicking a pill adds its snippet to the prompt immediately, and clicking an already active pill removes it (with no Combine button needed). Every section also features a **Randomize** button that selects and highlights random tags across every category to build the prompt or schema instantaneously.
+Each generator outside the Editor updates its prompt in real time as you click pill buttons—clicking a pill adds its snippet to the prompt immediately, and clicking an already active pill removes it (with no Combine button needed). Every section also features a **Randomize** button that selects and highlights random tags across every category to build the prompt or schema instantaneously. Any prompt generated outside the Editor automatically populates the main **Editor** prompt canvas so you can continue editing, refine with library blocks, or generate images right away.
 
 ---
 
@@ -76,13 +76,25 @@ Choose from 9 curated Cloudflare Workers AI image generation models directly ins
 
 Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Generated images appear inline in the Editor and inside the session gallery with one-click download, copy prompt, and send-back-to-editor actions.
 
+**Automatic Node / PHP Proxy Routing:**
+- On Node (`server.ts`), requests route through `/api/cloudflare/models` and `/api/cloudflare/generate`.
+- On static Apache / cPanel hosting (`main.yml` → FTP upload of `dist/`), `public/imagegen.php` is bundled as `dist/imagegen.php` (`/public_html/imageblocks/imagegen.php`), and the frontend automatically switches to `imagegen.php?action=models` and `POST imagegen.php`.
+
 **Server Setup (required for live generation):**
-Set these environment variables on the server (or in `.env.local` / AI Studio Settings → Secrets; see `.env.example`):
-```env
-CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
-CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
-```
-Credentials remain strictly server-side and are never exposed to the browser. Prompt composition, randomizing, and block storage continue to work locally even without credentials configured.
+- **Node / AI Studio:** Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in server environment variables (or `.env.local`; see `.env.example`):
+  ```env
+  CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+  CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
+  ```
+- **Apache / cPanel PHP (`imagegen.php`):** Either set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in PHP/server environment variables, or create a PHP file safely **above** `public_html` (for example `/home/<your-cpanel-user>/cloudflare-config.php`):
+  ```php
+  <?php
+  return [
+      'account_id' => 'your_cloudflare_account_id',
+      'api_token'  => 'your_workers_ai_api_token',
+  ];
+  ```
+Credentials remain strictly server-side and are never exposed to the browser or committed to `dist/`. Prompt composition, randomizing, and block storage continue to work locally even without credentials configured.
 
 ---
 
