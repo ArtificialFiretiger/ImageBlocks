@@ -524,7 +524,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                         onError={() =>
                           setBrokenFiles((prev) => ({ ...prev, [item.filename]: true }))
                         }
-                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                        className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
                       />
                     )}
                     <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors pointer-events-none" />

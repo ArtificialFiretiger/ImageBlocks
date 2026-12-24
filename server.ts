@@ -332,6 +332,94 @@ function detectImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'i
   return 'image/png';
 }
 
+function readImageDimensions(buf: Buffer): { width: number; height: number } | null {
+  try {
+    // PNG IHDR chunk
+    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    }
+    // JPEG SOF markers
+    if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+      let offset = 2;
+      while (offset + 9 < buf.length) {
+        if (buf[offset] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        const marker = buf[offset + 1];
+        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+          const height = buf.readUInt16BE(offset + 5);
+          const width = buf.readUInt16BE(offset + 7);
+          if (width > 0 && height > 0) return { width, height };
+          return null;
+        }
+        if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+          offset += 2;
+          continue;
+        }
+        const segmentLength = buf.readUInt16BE(offset + 2);
+        if (segmentLength < 2) break;
+        offset += 2 + segmentLength;
+      }
+    }
+    // WebP VP8X / VP8L / VP8
+    if (
+      buf.length >= 30 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      const chunk = buf.subarray(12, 16).toString('ascii');
+      if (chunk === 'VP8X' && buf.length >= 30) {
+        const w = 1 + buf.readUIntLE(24, 3);
+        const h = 1 + buf.readUIntLE(27, 3);
+        return { width: w, height: h };
+      }
+      if (chunk === 'VP8L' && buf.length >= 25) {
+        const b1 = buf[21];
+        const b2 = buf[22];
+        const b3 = buf[23];
+        const b4 = buf[24];
+        const w = 1 + (((b2 & 0x3f) << 8) | b1);
+        const h = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | ((b2 & 0xc0) >> 6));
+        return { width: w, height: h };
+      }
+      if (chunk === 'VP8 ' && buf.length >= 30) {
+        const w = buf.readUInt16LE(26) & 0x3fff;
+        const h = buf.readUInt16LE(28) & 0x3fff;
+        return { width: w, height: h };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+const PRUNA_RATIO_VALUES: Array<{ ratio: string; value: number }> = [
+  { ratio: '1:1', value: 1 },
+  { ratio: '16:9', value: 16 / 9 },
+  { ratio: '9:16', value: 9 / 16 },
+  { ratio: '4:3', value: 4 / 3 },
+  { ratio: '3:4', value: 3 / 4 },
+  { ratio: '3:2', value: 3 / 2 },
+  { ratio: '2:3', value: 2 / 3 },
+];
+
+function inferStandardPrunaRatio(width: number, height: number): string {
+  if (!width || !height) return '1:1';
+  const target = width / height;
+  let best = PRUNA_RATIO_VALUES[0];
+  let bestDiff = Math.abs(target - best.value);
+  for (const item of PRUNA_RATIO_VALUES) {
+    const diff = Math.abs(target - item.value);
+    if (diff < bestDiff) {
+      best = item;
+      bestDiff = diff;
+    }
+  }
+  return best.ratio;
+}
+
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -616,14 +704,17 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
 
     const inputPayload: Record<string, unknown> = { prompt: cleanPrompt };
     const normalizedRatio = typeof aspectRatio === 'string' ? aspectRatio.trim() : '';
-    if (PRUNA_STANDARD_ASPECT_RATIOS.has(normalizedRatio)) {
-      inputPayload.aspect_ratio = normalizedRatio;
-    } else if (modelDef.supportsCustomDimensions) {
+    const prunaWidth = Math.max(256, Math.min(1440, Math.round(safeWidth / 16) * 16));
+    const prunaHeight = Math.max(256, Math.min(1440, Math.round(safeHeight / 16) * 16));
+
+    if (modelDef.supportsCustomDimensions) {
       inputPayload.aspect_ratio = 'custom';
-      inputPayload.width = safeWidth;
-      inputPayload.height = safeHeight;
+      inputPayload.width = prunaWidth;
+      inputPayload.height = prunaHeight;
+    } else if (PRUNA_STANDARD_ASPECT_RATIOS.has(normalizedRatio)) {
+      inputPayload.aspect_ratio = normalizedRatio;
     } else {
-      inputPayload.aspect_ratio = '1:1';
+      inputPayload.aspect_ratio = inferStandardPrunaRatio(prunaWidth, prunaHeight);
     }
     if (modelDef.supportsSeed && safeSeed !== undefined) {
       inputPayload.seed = safeSeed;
@@ -732,14 +823,17 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
 
       const imgBuffer = Buffer.from(arrayBuf);
       const mime = sanitizeImageMime(imgResp.headers.get('content-type') || '') || detectImageMimeFromBuffer(imgBuffer);
+      const actualDims = readImageDimensions(imgBuffer);
+      const outWidth = actualDims?.width || prunaWidth;
+      const outHeight = actualDims?.height || prunaHeight;
       const durationMs = Date.now() - startedAt;
       const saved = saveImageToGallery(imgBuffer, mime, {
         prompt: cleanPrompt,
         negativePrompt: cleanNegativePrompt || undefined,
         model: modelDef.id,
         modelName: modelDef.name,
-        width: safeWidth,
-        height: safeHeight,
+        width: outWidth,
+        height: outHeight,
         seed: safeSeed,
         durationMs,
       });
@@ -747,8 +841,8 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
         imageUrl: `data:${mime};base64,${imgBuffer.toString('base64')}`,
         model: modelDef.id,
         modelName: modelDef.name,
-        width: safeWidth,
-        height: safeHeight,
+        width: outWidth,
+        height: outHeight,
         seed: safeSeed,
         durationMs,
         galleryItem: {

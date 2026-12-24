@@ -746,6 +746,33 @@ function detectImageMimeFromBytes(string $bytes): string
     return 'image/png';
 }
 
+function inferStandardPrunaRatio(int $width, int $height): string
+{
+    if ($width <= 0 || $height <= 0) {
+        return '1:1';
+    }
+    $target = $width / $height;
+    $ratios = [
+        '1:1' => 1.0,
+        '16:9' => 16.0 / 9.0,
+        '9:16' => 9.0 / 16.0,
+        '4:3' => 4.0 / 3.0,
+        '3:4' => 3.0 / 4.0,
+        '3:2' => 3.0 / 2.0,
+        '2:3' => 2.0 / 3.0,
+    ];
+    $best = '1:1';
+    $bestDiff = INF;
+    foreach ($ratios as $label => $val) {
+        $diff = abs($target - $val);
+        if ($diff < $bestDiff) {
+            $bestDiff = $diff;
+            $best = $label;
+        }
+    }
+    return $best;
+}
+
 function clampInt($value, int $min, int $max, int $fallback): int
 {
     if (!is_numeric($value)) {
@@ -1354,15 +1381,17 @@ if ($isPruna) {
 
     $standardRatios = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
     $rawRatio = isset($rawBody['aspectRatio']) && is_string($rawBody['aspectRatio']) ? trim($rawBody['aspectRatio']) : '';
+    $prunaWidth = max(256, min(1440, (int) (round($safeWidth / 16) * 16)));
+    $prunaHeight = max(256, min(1440, (int) (round($safeHeight / 16) * 16)));
     $inputPayload = ['prompt' => $cleanPrompt];
-    if (in_array($rawRatio, $standardRatios, true)) {
-        $inputPayload['aspect_ratio'] = $rawRatio;
-    } elseif (!empty($modelDef['supportsCustomDimensions'])) {
+    if (!empty($modelDef['supportsCustomDimensions'])) {
         $inputPayload['aspect_ratio'] = 'custom';
-        $inputPayload['width'] = $safeWidth;
-        $inputPayload['height'] = $safeHeight;
+        $inputPayload['width'] = $prunaWidth;
+        $inputPayload['height'] = $prunaHeight;
+    } elseif (in_array($rawRatio, $standardRatios, true)) {
+        $inputPayload['aspect_ratio'] = $rawRatio;
     } else {
-        $inputPayload['aspect_ratio'] = '1:1';
+        $inputPayload['aspect_ratio'] = inferStandardPrunaRatio($prunaWidth, $prunaHeight);
     }
     if (!empty($modelDef['supportsSeed']) && $safeSeed !== null) {
         $inputPayload['seed'] = $safeSeed;
@@ -1511,14 +1540,17 @@ if ($isPruna) {
     }
 
     $mime = sanitizeImageMime($iMimeHeader) ?? detectImageMimeFromBytes($imgBytes);
+    $actualSize = function_exists('getimagesizefromstring') ? @getimagesizefromstring($imgBytes) : false;
+    $outWidth = (is_array($actualSize) && isset($actualSize[0]) && $actualSize[0] > 0) ? (int) $actualSize[0] : $prunaWidth;
+    $outHeight = (is_array($actualSize) && isset($actualSize[1]) && $actualSize[1] > 0) ? (int) $actualSize[1] : $prunaHeight;
     $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
     $savedItem = saveImageToGallery($imgBytes, $mime, [
         'prompt' => $cleanPrompt,
         'negativePrompt' => $cleanNegativePrompt,
         'model' => $modelDef['id'],
         'modelName' => $modelDef['name'],
-        'width' => $safeWidth,
-        'height' => $safeHeight,
+        'width' => $outWidth,
+        'height' => $outHeight,
         'seed' => $safeSeed,
         'durationMs' => $durationMs,
     ]);
@@ -1526,8 +1558,8 @@ if ($isPruna) {
         'imageUrl' => "data:{$mime};base64," . base64_encode($imgBytes),
         'model' => $modelDef['id'],
         'modelName' => $modelDef['name'],
-        'width' => $safeWidth,
-        'height' => $safeHeight,
+        'width' => $outWidth,
+        'height' => $outHeight,
         'durationMs' => $durationMs,
     ];
     if ($safeSeed !== null) {
