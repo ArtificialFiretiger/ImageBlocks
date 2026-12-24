@@ -82,11 +82,8 @@ const App: React.FC = () => {
     clearImageGenSessionToken();
     setImageGenUnlocked(false);
     setGenerationError(null);
-    setGalleryItems([]);
     setGeneratedImages([]);
-    setViewMode((prev) =>
-      prev === ViewMode.GALLERY || prev === ViewMode.FOLDER_GALLERY ? ViewMode.EDITOR : prev
-    );
+    setViewMode((prev) => (prev === ViewMode.GALLERY ? ViewMode.EDITOR : prev));
   }, []);
 
   const loadFolderGallery = useCallback(async () => {
@@ -96,16 +93,11 @@ const App: React.FC = () => {
       const data = await fetchGalleryImages();
       setGalleryItems(data.items);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to load gallery folder.';
-      if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
-        handleDisableImageGen();
-      } else {
-        setGalleryError(msg);
-      }
+      setGalleryError(err instanceof Error ? err.message : 'Unable to load gallery folder.');
     } finally {
       setIsLoadingGallery(false);
     }
-  }, [handleDisableImageGen]);
+  }, []);
 
   const handleOpenEnableImageGen = useCallback(() => {
     fetchImageGenAuthStatus()
@@ -140,10 +132,11 @@ const App: React.FC = () => {
       if (!active) return;
       setHasImageGenPassword(status.hasPassword);
     });
+    loadFolderGallery();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadFolderGallery]);
 
   const handleSelectCloudflareModel = useCallback(
     (modelId: string) => {
@@ -219,10 +212,22 @@ const App: React.FC = () => {
     setGalleryError(null);
   }, [viewMode]);
 
-  const handleDeleteGalleryItem = useCallback(async (filename: string) => {
-    await deleteGalleryImage(filename);
-    setGalleryItems((prev) => prev.filter((item) => item.filename !== filename));
-  }, []);
+  const handleDeleteGalleryItem = useCallback(
+    async (filename: string) => {
+      try {
+        await deleteGalleryImage(filename);
+        setGalleryItems((prev) => prev.filter((item) => item.filename !== filename));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to delete image.';
+        if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
+          handleDisableImageGen();
+          setIsGateModalOpen(true);
+        }
+        throw err;
+      }
+    },
+    [handleDisableImageGen]
+  );
 
   useEffect(() => {
     const handleFallback = (e: Event) => {
@@ -409,6 +414,19 @@ const App: React.FC = () => {
                   <Shield size={14} /> Marvel
                 </button>
               </div>
+              <button
+                onClick={() => {
+                  setViewMode(ViewMode.FOLDER_GALLERY);
+                  loadFolderGallery();
+                }}
+                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all tabular-nums ${
+                  viewMode === ViewMode.FOLDER_GALLERY
+                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
+                    : 'text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/70'
+                }`}
+              >
+                <FolderOpen size={14} /> Folder Gallery ({galleryItems.length})
+              </button>
               {imageGenUnlocked ? (
                 <>
                   <button
@@ -420,19 +438,6 @@ const App: React.FC = () => {
                     }`}
                   >
                     <Cloud size={14} /> Cloudflare AI Models
-                  </button>
-                  <button
-                    onClick={() => {
-                      setViewMode(ViewMode.FOLDER_GALLERY);
-                      loadFolderGallery();
-                    }}
-                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all tabular-nums ${
-                      viewMode === ViewMode.FOLDER_GALLERY
-                        ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
-                        : 'text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/70'
-                    }`}
-                  >
-                    <FolderOpen size={14} /> Folder Gallery ({galleryItems.length})
                   </button>
                   <button
                     onClick={handleDisableImageGen}
@@ -474,7 +479,7 @@ const App: React.FC = () => {
             <div className="w-8" />
         </div>
         
-        {viewMode === ViewMode.EDITOR || (!imageGenUnlocked && (viewMode === ViewMode.GALLERY || viewMode === ViewMode.FOLDER_GALLERY)) ? (
+        {viewMode === ViewMode.EDITOR || (!imageGenUnlocked && viewMode === ViewMode.GALLERY) ? (
           <PromptCanvas 
             prompt={prompt} 
             setPrompt={setPrompt} 
@@ -524,11 +529,13 @@ const App: React.FC = () => {
               loadFolderGallery();
             }}
           />
-        ) : viewMode === ViewMode.FOLDER_GALLERY && imageGenUnlocked ? (
+        ) : viewMode === ViewMode.FOLDER_GALLERY ? (
           <FolderGallery
             items={galleryItems}
             isLoading={isLoadingGallery}
             error={galleryError}
+            canDelete={imageGenUnlocked}
+            canGenerate={imageGenUnlocked}
             onRefresh={loadFolderGallery}
             onDelete={handleDeleteGalleryItem}
             onUsePromptInEditor={(text) => {

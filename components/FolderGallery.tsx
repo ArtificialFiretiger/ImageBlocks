@@ -25,6 +25,8 @@ interface FolderGalleryProps {
   items: GalleryImage[];
   isLoading: boolean;
   error: string | null;
+  canDelete: boolean;
+  canGenerate: boolean;
   onRefresh: () => void;
   onDelete: (filename: string) => Promise<void>;
   onUsePromptInEditor: (promptText: string) => void;
@@ -74,6 +76,8 @@ const AuthGalleryImg: React.FC<AuthGalleryImgProps> = ({
   const [blobUrl, setBlobUrl] = useState<string | null>(() =>
     src.startsWith('data:') || src.startsWith('blob:') ? src : null
   );
+  const onErrorRef = React.useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (src.startsWith('data:') || src.startsWith('blob:')) {
@@ -94,8 +98,8 @@ const AuthGalleryImg: React.FC<AuthGalleryImgProps> = ({
         setBlobUrl(url);
       })
       .catch(() => {
-        if (active && !controller.signal.aborted && onError) {
-          onError();
+        if (active && !controller.signal.aborted && onErrorRef.current) {
+          onErrorRef.current();
         }
       });
 
@@ -106,7 +110,7 @@ const AuthGalleryImg: React.FC<AuthGalleryImgProps> = ({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [src, onError]);
+  }, [src]);
 
   if (!blobUrl) {
     return (
@@ -132,6 +136,8 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   items,
   isLoading,
   error,
+  canDelete,
+  canGenerate,
   onRefresh,
   onDelete,
   onUsePromptInEditor,
@@ -314,13 +320,15 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenModelsStudio}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-colors whitespace-nowrap shrink-0"
-            >
-              Generate Images
-            </button>
+            {canGenerate && (
+              <button
+                type="button"
+                onClick={onOpenModelsStudio}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-colors whitespace-nowrap shrink-0"
+              >
+                Generate Images
+              </button>
+            )}
             <button
               type="button"
               onClick={onRefresh}
@@ -460,15 +468,17 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
               Every image you generate in the Editor or Cloudflare Studio is automatically saved into the server&apos;s{' '}
               <span className="font-mono text-slate-300">gallery/</span> folder and appears here for browsing, filtering, and download.
             </p>
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={onOpenModelsStudio}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 transition-colors"
-              >
-                Open Image Studio
-              </button>
-            </div>
+            {canGenerate && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenModelsStudio}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 transition-colors"
+                >
+                  Open Image Studio
+                </button>
+              </div>
+            )}
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="border border-slate-800 rounded-2xl p-12 text-center space-y-3">
@@ -571,20 +581,22 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                       >
                         <ArrowUpRight size={14} />
                       </button>
-                      <button
-                        type="button"
-                        disabled={isDeleting}
-                        onClick={() => handleDeleteItem(item.filename)}
-                        className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 disabled:opacity-40 transition-colors shrink-0"
-                        title="Delete from gallery folder"
-                        aria-label={`Delete ${item.filename}`}
-                      >
-                        {isDeleting ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={14} />
-                        )}
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => handleDeleteItem(item.filename)}
+                          className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 disabled:opacity-40 transition-colors shrink-0"
+                          title="Delete from gallery folder"
+                          aria-label={`Delete ${item.filename}`}
+                        >
+                          {isDeleting ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -724,15 +736,17 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={deletingFilename === activeLightboxItem.filename}
-                  onClick={() => handleDeleteItem(activeLightboxItem.filename)}
-                  className="w-full py-2 px-3 rounded-lg bg-red-950/30 hover:bg-red-950/60 border border-red-500/30 text-xs font-medium text-red-300 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Trash2 size={14} />
-                  Delete from gallery/
-                </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={deletingFilename === activeLightboxItem.filename}
+                    onClick={() => handleDeleteItem(activeLightboxItem.filename)}
+                    className="w-full py-2 px-3 rounded-lg bg-red-950/30 hover:bg-red-950/60 border border-red-500/30 text-xs font-medium text-red-300 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 size={14} />
+                    Delete from gallery/
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -969,7 +969,6 @@ if ($method === 'GET' && ($action === 'models' || $action === '')) {
 }
 
 if ($method === 'GET' && $action === 'gallery') {
-    requireImageGenAuth();
     $items = listGalleryItems();
     sendJson(200, [
         'items' => $items,
@@ -979,7 +978,6 @@ if ($method === 'GET' && $action === 'gallery') {
 }
 
 if ($method === 'GET' && $action === 'image') {
-    requireImageGenAuth();
     $fileParam = isset($_GET['file']) && is_string($_GET['file']) ? $_GET['file'] : '';
     $safePath = resolveSafeGalleryPath($fileParam);
     if ($safePath === null || !is_file($safePath) || !is_readable($safePath)) {
@@ -989,7 +987,7 @@ if ($method === 'GET' && $action === 'image') {
     $size = @filesize($safePath);
     http_response_code(200);
     header('Content-Type: ' . $mime);
-    header('Cache-Control: private, max-age=3600');
+    header('Cache-Control: public, max-age=3600');
     if (is_int($size)) {
         header('Content-Length: ' . $size);
     }

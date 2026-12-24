@@ -432,8 +432,7 @@ cloudflareRouter.get('/models', (_req: Request, res: Response) => {
   });
 });
 
-cloudflareRouter.get('/gallery', (req: Request, res: Response) => {
-  if (!requireImageGenAuth(req, res)) return;
+cloudflareRouter.get('/gallery', (_req: Request, res: Response) => {
   try {
     const items = listGalleryItems().map((item) => ({
       ...item,
@@ -452,7 +451,6 @@ cloudflareRouter.get('/gallery', (req: Request, res: Response) => {
 });
 
 cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
-  if (!requireImageGenAuth(req, res)) return;
   const filename = String(req.params.filename || '');
   const safePath = resolveSafeGalleryPath(filename);
   if (!safePath || !fs.existsSync(safePath)) {
@@ -463,7 +461,7 @@ cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
   const mime = getMimeForFilename(filename);
   res.setHeader('Content-Type', mime);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
   if (req.query.download === '1') {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   }

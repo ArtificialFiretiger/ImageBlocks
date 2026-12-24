@@ -4,7 +4,7 @@
 
 **AI PromptForge / Persona Engine** is a modular prompt engineering and creative character synthesis platform for cinematic visual generation, narrative worldbuilding, and prompt composition—now with a built-in **Cloudflare Workers AI** image generation proxy and model selector supporting FLUX.1, FLUX.2, Leonardo Phoenix/Lucid, SDXL, and DreamShaper.
 
-All prompt editing, block management, and studio generators run client-side; optional Cloudflare live image generation, **Cloudflare AI Models**, and **Folder Gallery** remain hidden behind an **Enable Image Generation** software switch until unlocked with a server-verified password, and route through either `/api/cloudflare/*` (Node/Express `server.ts`) or `imagegen.php` (automatically copied into `dist/imagegen.php` for Apache/cPanel PHP hosting) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+All prompt editing, block management, studio generators, and **Folder Gallery** browsing run anytime; optional Cloudflare live image generation, **Cloudflare AI Models**, and deleting saved images from `gallery/` remain hidden behind an **Enable Image Generation** software switch until unlocked with a server-verified password, and route through either `/api/cloudflare/*` (Node/Express `server.ts`) or `imagegen.php` (automatically copied into `dist/imagegen.php` for Apache/cPanel PHP hosting) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 ---
 
@@ -68,10 +68,10 @@ The central workspace provides a responsive, distraction-free environment for dr
 
 ### 3. Cloudflare Workers AI Image Models, Password Switch & Folder Gallery
 
-All Cloudflare image generation tools—the quick generation bar inside the **Editor**, the **Cloudflare AI Models** studio, and **Folder Gallery**—stay hidden by default behind a software switch:
+All Cloudflare image generation tools—the quick generation bar inside the **Editor**, the **Cloudflare AI Models** studio, and deleting saved images inside **Folder Gallery**—stay hidden by default behind a software switch, while **Folder Gallery** itself stays always accessible for browsing, viewing, filtering, and downloading saved images:
 
-- **Enable / Disable Image Generation Switch**: Click **Enable Image Generation** in the **Editor** bar or left navigation rail to open the unlock dialog. Once unlocked, a **Disable** switch appears in both the Editor generation bar and the sidebar so you can hide all image generation controls and clear the active session immediately.
-- **Password Verification**: Unlocking issues an in-memory signed session token verified on the server (`/api/cloudflare/*` in Node or `imagegen.php` on PHP) before exposing model generation, gallery listing, protected image fetching, or deletion endpoints. You can supply the password ahead of time via `IMAGE_GEN_PASSWORD` (env / `cloudconfig.php`), or set your chosen password directly in the first-run **Enable Image Generation** dialog (stored salted and hashed on the server).
+- **Enable / Disable Image Generation Switch**: Click **Enable Image Generation** in the **Editor** bar or left navigation rail to open the unlock dialog. Once unlocked, a **Disable** switch appears in both the Editor generation bar and the sidebar so you can hide all generation and delete controls and clear the active session immediately.
+- **Password Verification**: Unlocking issues an in-memory signed session token verified on the server (`/api/cloudflare/*` in Node or `imagegen.php` on PHP) before allowing image generation or deleting files in `gallery/`. You can supply the password ahead of time via `IMAGE_GEN_PASSWORD` (env / `cloudconfig.php`), or set your chosen password directly in the first-run **Enable Image Generation** dialog (stored salted and hashed on the server).
 
 Once unlocked, choose from 9 curated Cloudflare Workers AI image generation models:
 
