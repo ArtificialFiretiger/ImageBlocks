@@ -38,6 +38,7 @@ interface FolderGalleryProps {
   isLoading: boolean;
   error: string | null;
   canDelete: boolean;
+  canEditTags: boolean;
   canGenerate: boolean;
   onRefresh: () => void;
   onDelete: (filename: string) => Promise<void>;
@@ -150,6 +151,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   isLoading,
   error,
   canDelete,
+  canEditTags,
   canGenerate,
   onRefresh,
   onDelete,
@@ -312,6 +314,14 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeLightboxItem, lightboxIndex, filteredItems]);
+
+  useEffect(() => {
+    if (!canEditTags) {
+      setEditingTagsFilename(null);
+      setCardTagDraft('');
+      setLightboxTagDraft('');
+    }
+  }, [canEditTags]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -956,133 +966,137 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                       </div>
                     </div>
 
-                    {/* Image Tags & Inline Editor */}
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(item.tags || []).map((tag) => {
-                          const isFiltered = selectedTag === tag.toLowerCase();
-                          const isEditingThis = editingTagsFilename === item.filename;
-                          return (
-                            <span
-                              key={tag}
-                              className={`inline-flex items-center gap-1 rounded-md border text-[11px] font-medium ${
-                                isFiltered
-                                  ? 'bg-sky-600/30 border-sky-500 text-sky-200'
-                                  : 'bg-slate-950 border-slate-800 text-slate-300'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setSelectedTag(isFiltered ? 'all' : tag.toLowerCase())}
-                                className="px-2 py-0.5 hover:text-white transition-colors"
-                                title={isFiltered ? `Clear tag filter #${tag}` : `Filter gallery by #${tag}`}
+                    {/* Image Tags & Inline Editor (editing gated behind software switch) */}
+                    {((item.tags || []).length > 0 || canEditTags) && (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(item.tags || []).map((tag) => {
+                            const isFiltered = selectedTag === tag.toLowerCase();
+                            const isEditingThis = canEditTags && editingTagsFilename === item.filename;
+                            return (
+                              <span
+                                key={tag}
+                                className={`inline-flex items-center gap-1 rounded-md border text-[11px] font-medium ${
+                                  isFiltered
+                                    ? 'bg-sky-600/30 border-sky-500 text-sky-200'
+                                    : 'bg-slate-950 border-slate-800 text-slate-300'
+                                }`}
                               >
-                                #{tag}
-                              </button>
-                              {isEditingThis && (
                                 <button
                                   type="button"
-                                  disabled={savingTagsFilename === item.filename}
-                                  onClick={() => handleRemoveTag(item, tag)}
-                                  aria-label={`Remove tag ${tag} from ${item.filename}`}
-                                  className="pr-1.5 text-slate-400 hover:text-red-400 disabled:opacity-40"
+                                  onClick={() => setSelectedTag(isFiltered ? 'all' : tag.toLowerCase())}
+                                  className="px-2 py-0.5 hover:text-white transition-colors"
+                                  title={isFiltered ? `Clear tag filter #${tag}` : `Filter gallery by #${tag}`}
                                 >
-                                  <X size={11} />
+                                  #{tag}
                                 </button>
-                              )}
-                            </span>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editingTagsFilename === item.filename) {
-                              setEditingTagsFilename(null);
-                              setCardTagDraft('');
-                            } else {
-                              setEditingTagsFilename(item.filename);
-                              setCardTagDraft('');
-                              setTagError(null);
-                            }
-                          }}
-                          aria-label={
-                            editingTagsFilename === item.filename
-                              ? `Finish editing tags for ${item.filename}`
-                              : `Edit tags for ${item.filename}`
-                          }
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors ${
-                            editingTagsFilename === item.filename
-                              ? 'bg-sky-600 border-sky-500 text-white'
-                              : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-sky-300 hover:border-sky-500/40'
-                          }`}
-                        >
-                          <Tag size={11} />
-                          {editingTagsFilename === item.filename
-                            ? 'Done'
-                            : (item.tags || []).length > 0
-                              ? 'Edit Tags'
-                              : '+ Tag'}
-                        </button>
-                      </div>
-
-                      {editingTagsFilename === item.filename && (
-                        <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2 space-y-2">
-                          <form
-                            onSubmit={async (e) => {
-                              e.preventDefault();
-                              if (!cardTagDraft.trim()) return;
-                              await mergeAndSaveTags(item, cardTagDraft);
-                              setCardTagDraft('');
-                            }}
-                            className="flex items-center gap-1.5"
-                          >
-                            <input
-                              type="text"
-                              value={cardTagDraft}
-                              onChange={(e) => setCardTagDraft(e.target.value)}
-                              placeholder="Add tags (comma-separated)..."
-                              aria-label={`New tag for ${item.filename}`}
-                              disabled={savingTagsFilename === item.filename}
-                              className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-md px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                            />
-                            <button
-                              type="submit"
-                              disabled={!cardTagDraft.trim() || savingTagsFilename === item.filename}
-                              className="px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
-                            >
-                              {savingTagsFilename === item.filename ? (
-                                <Loader2 size={12} className="animate-spin" />
-                              ) : (
-                                <Plus size={12} />
-                              )}
-                              Add
-                            </button>
-                          </form>
-                          {tagOptions.some(
-                            (opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key)
-                          ) && (
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span className="text-[10px] text-slate-500 mr-0.5">Quick add:</span>
-                              {tagOptions
-                                .filter((opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key))
-                                .slice(0, 6)
-                                .map((opt) => (
+                                {isEditingThis && (
                                   <button
-                                    key={opt.key}
                                     type="button"
                                     disabled={savingTagsFilename === item.filename}
-                                    onClick={() => mergeAndSaveTags(item, opt.label)}
-                                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-400 hover:text-sky-300"
+                                    onClick={() => handleRemoveTag(item, tag)}
+                                    aria-label={`Remove tag ${tag} from ${item.filename}`}
+                                    className="pr-1.5 text-slate-400 hover:text-red-400 disabled:opacity-40"
                                   >
-                                    +{opt.label}
+                                    <X size={11} />
                                   </button>
-                                ))}
-                            </div>
+                                )}
+                              </span>
+                            );
+                          })}
+
+                          {canEditTags && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingTagsFilename === item.filename) {
+                                  setEditingTagsFilename(null);
+                                  setCardTagDraft('');
+                                } else {
+                                  setEditingTagsFilename(item.filename);
+                                  setCardTagDraft('');
+                                  setTagError(null);
+                                }
+                              }}
+                              aria-label={
+                                editingTagsFilename === item.filename
+                                  ? `Finish editing tags for ${item.filename}`
+                                  : `Edit tags for ${item.filename}`
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors ${
+                                editingTagsFilename === item.filename
+                                  ? 'bg-sky-600 border-sky-500 text-white'
+                                  : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-sky-300 hover:border-sky-500/40'
+                              }`}
+                            >
+                              <Tag size={11} />
+                              {editingTagsFilename === item.filename
+                                ? 'Done'
+                                : (item.tags || []).length > 0
+                                  ? 'Edit Tags'
+                                  : '+ Tag'}
+                            </button>
                           )}
                         </div>
-                      )}
-                    </div>
+
+                        {canEditTags && editingTagsFilename === item.filename && (
+                          <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2 space-y-2">
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!cardTagDraft.trim()) return;
+                                await mergeAndSaveTags(item, cardTagDraft);
+                                setCardTagDraft('');
+                              }}
+                              className="flex items-center gap-1.5"
+                            >
+                              <input
+                                type="text"
+                                value={cardTagDraft}
+                                onChange={(e) => setCardTagDraft(e.target.value)}
+                                placeholder="Add tags (comma-separated)..."
+                                aria-label={`New tag for ${item.filename}`}
+                                disabled={savingTagsFilename === item.filename}
+                                className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-md px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!cardTagDraft.trim() || savingTagsFilename === item.filename}
+                                className="px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
+                              >
+                                {savingTagsFilename === item.filename ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Plus size={12} />
+                                )}
+                                Add
+                              </button>
+                            </form>
+                            {tagOptions.some(
+                              (opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key)
+                            ) && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="text-[10px] text-slate-500 mr-0.5">Quick add:</span>
+                                {tagOptions
+                                  .filter((opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key))
+                                  .slice(0, 6)
+                                  .map((opt) => (
+                                    <button
+                                      key={opt.key}
+                                      type="button"
+                                      disabled={savingTagsFilename === item.filename}
+                                      onClick={() => mergeAndSaveTags(item, opt.label)}
+                                      className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-400 hover:text-sky-300"
+                                    >
+                                      +{opt.label}
+                                    </button>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="mt-auto pt-2.5 border-t border-slate-800/80 space-y-1.5">
                       <div className="grid grid-cols-2 gap-1.5">
@@ -1243,99 +1257,107 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                 </div>
               )}
 
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Tag size={13} className="text-sky-400" />
-                  Tags
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(activeLightboxItem.tags || []).length === 0 ? (
-                    <span className="text-xs text-slate-500">No tags added yet.</span>
-                  ) : (
-                    (activeLightboxItem.tags || []).map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+              {((activeLightboxItem.tags || []).length > 0 || canEditTags) && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                    <Tag size={13} className="text-sky-400" />
+                    Tags
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(activeLightboxItem.tags || []).length === 0 ? (
+                      <span className="text-xs text-slate-500">No tags added yet.</span>
+                    ) : (
+                      (activeLightboxItem.tags || []).map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTag(tag.toLowerCase());
+                              setLightboxFilename(null);
+                            }}
+                            className="hover:text-sky-300"
+                            title={`Filter gallery by #${tag}`}
+                          >
+                            #{tag}
+                          </button>
+                          {canEditTags && (
+                            <button
+                              type="button"
+                              disabled={savingTagsFilename === activeLightboxItem.filename}
+                              onClick={() => handleRemoveTag(activeLightboxItem, tag)}
+                              aria-label={`Remove tag ${tag} in lightbox`}
+                              className="text-slate-400 hover:text-red-400 disabled:opacity-40"
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  {canEditTags && (
+                    <>
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!lightboxTagDraft.trim()) return;
+                          await mergeAndSaveTags(activeLightboxItem, lightboxTagDraft);
+                          setLightboxTagDraft('');
+                        }}
+                        className="flex items-center gap-2"
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedTag(tag.toLowerCase());
-                            setLightboxFilename(null);
-                          }}
-                          className="hover:text-sky-300"
-                          title={`Filter gallery by #${tag}`}
-                        >
-                          #{tag}
-                        </button>
-                        <button
-                          type="button"
+                        <input
+                          type="text"
+                          value={lightboxTagDraft}
+                          onChange={(e) => setLightboxTagDraft(e.target.value)}
+                          placeholder="Add tags (comma-separated)..."
+                          aria-label="Add tag in lightbox"
                           disabled={savingTagsFilename === activeLightboxItem.filename}
-                          onClick={() => handleRemoveTag(activeLightboxItem, tag)}
-                          aria-label={`Remove tag ${tag} in lightbox`}
-                          className="text-slate-400 hover:text-red-400 disabled:opacity-40"
+                          className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!lightboxTagDraft.trim() || savingTagsFilename === activeLightboxItem.filename}
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
                         >
-                          <X size={12} />
+                          {savingTagsFilename === activeLightboxItem.filename ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Plus size={13} />
+                          )}
+                          Add
                         </button>
-                      </span>
-                    ))
+                      </form>
+                      {tagOptions.some(
+                        (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
+                      ) && (
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          <span className="text-[11px] text-slate-500 mr-1">Existing tags:</span>
+                          {tagOptions
+                            .filter(
+                              (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
+                            )
+                            .slice(0, 8)
+                            .map((opt) => (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                disabled={savingTagsFilename === activeLightboxItem.filename}
+                                onClick={() => mergeAndSaveTags(activeLightboxItem, opt.label)}
+                                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 hover:text-sky-300"
+                              >
+                                +{opt.label}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!lightboxTagDraft.trim()) return;
-                    await mergeAndSaveTags(activeLightboxItem, lightboxTagDraft);
-                    setLightboxTagDraft('');
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    value={lightboxTagDraft}
-                    onChange={(e) => setLightboxTagDraft(e.target.value)}
-                    placeholder="Add tags (comma-separated)..."
-                    aria-label="Add tag in lightbox"
-                    disabled={savingTagsFilename === activeLightboxItem.filename}
-                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!lightboxTagDraft.trim() || savingTagsFilename === activeLightboxItem.filename}
-                    className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
-                  >
-                    {savingTagsFilename === activeLightboxItem.filename ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Plus size={13} />
-                    )}
-                    Add
-                  </button>
-                </form>
-                {tagOptions.some(
-                  (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
-                ) && (
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    <span className="text-[11px] text-slate-500 mr-1">Existing tags:</span>
-                    {tagOptions
-                      .filter(
-                        (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
-                      )
-                      .slice(0, 8)
-                      .map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          disabled={savingTagsFilename === activeLightboxItem.filename}
-                          onClick={() => mergeAndSaveTags(activeLightboxItem, opt.label)}
-                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 hover:text-sky-300"
-                        >
-                          +{opt.label}
-                        </button>
-                      ))}
-                  </div>
-                )}
-              </div>
+              )}
 
               <div className="mt-auto space-y-2.5 pt-3 border-t border-slate-800">
                 <button

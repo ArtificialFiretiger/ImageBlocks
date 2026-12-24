@@ -678,6 +678,7 @@ cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
 });
 
 const handleUpdateGalleryTags = (req: Request, res: Response) => {
+  if (!requireImageGenAuth(req, res)) return;
   const filename = String(req.params.filename || '');
   const rawBody = req.body;
   if (!rawBody || typeof rawBody !== 'object' || !Array.isArray((rawBody as { tags?: unknown }).tags)) {

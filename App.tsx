@@ -242,15 +242,27 @@ const App: React.FC = () => {
     [handleDisableImageGen]
   );
 
-  const handleUpdateGalleryTags = useCallback(async (filename: string, tags: string[]) => {
-    const updated = await updateGalleryImageTags(filename, tags);
-    setGalleryItems((prev) =>
-      prev.map((item) => {
-        if (item.filename !== filename) return item;
-        return updated ? updated : { ...item, tags };
-      })
-    );
-  }, []);
+  const handleUpdateGalleryTags = useCallback(
+    async (filename: string, tags: string[]) => {
+      try {
+        const updated = await updateGalleryImageTags(filename, tags);
+        setGalleryItems((prev) =>
+          prev.map((item) => {
+            if (item.filename !== filename) return item;
+            return updated ? updated : { ...item, tags };
+          })
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to update tags.';
+        if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
+          handleDisableImageGen();
+          setIsGateModalOpen(true);
+        }
+        throw err;
+      }
+    },
+    [handleDisableImageGen]
+  );
 
   useEffect(() => {
     const handleFallback = (e: Event) => {
@@ -563,6 +575,7 @@ const App: React.FC = () => {
             isLoading={isLoadingGallery}
             error={galleryError}
             canDelete={imageGenUnlocked}
+            canEditTags={imageGenUnlocked}
             canGenerate={imageGenUnlocked}
             onRefresh={loadFolderGallery}
             onDelete={handleDeleteGalleryItem}

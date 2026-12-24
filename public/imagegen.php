@@ -1310,6 +1310,7 @@ if ($method === 'GET' && $action === 'image') {
 }
 
 if (($method === 'POST' || $method === 'PATCH' || $method === 'PUT') && ($action === 'tags' || $action === 'update_tags')) {
+    requireImageGenAuth();
     $tagRaw = file_get_contents('php://input', false, null, 0, 32768);
     $tagBody = is_string($tagRaw) ? json_decode($tagRaw, true) : null;
     if (!is_array($tagBody) || !isset($tagBody['tags']) || !is_array($tagBody['tags'])) {
