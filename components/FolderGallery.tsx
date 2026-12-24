@@ -18,7 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { type GalleryImage } from '../types';
-import { triggerFileDownload } from '../services/cloudflare';
+import { fetchAuthorizedImageBlobUrl, triggerFileDownload } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 
 interface FolderGalleryProps {
@@ -55,6 +55,78 @@ function formatDateLabel(ms: number): string {
     return new Date(ms).toLocaleDateString();
   }
 }
+
+interface AuthGalleryImgProps {
+  src: string;
+  alt: string;
+  className?: string;
+  loading?: 'lazy' | 'eager';
+  onError?: () => void;
+}
+
+const AuthGalleryImg: React.FC<AuthGalleryImgProps> = ({
+  src,
+  alt,
+  className,
+  loading,
+  onError,
+}) => {
+  const [blobUrl, setBlobUrl] = useState<string | null>(() =>
+    src.startsWith('data:') || src.startsWith('blob:') ? src : null
+  );
+
+  useEffect(() => {
+    if (src.startsWith('data:') || src.startsWith('blob:')) {
+      setBlobUrl(src);
+      return;
+    }
+    let active = true;
+    let createdUrl: string | null = null;
+    const controller = new AbortController();
+
+    fetchAuthorizedImageBlobUrl(src, controller.signal)
+      .then((url) => {
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        createdUrl = url;
+        setBlobUrl(url);
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted && onError) {
+          onError();
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [src, onError]);
+
+  if (!blobUrl) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-slate-900/80 text-slate-600">
+        <Loader2 size={20} className="animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={blobUrl}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      loading={loading}
+      onError={onError}
+      className={className}
+    />
+  );
+};
 
 export const FolderGallery: React.FC<FolderGalleryProps> = ({
   items,
@@ -435,10 +507,9 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                         <span className="text-xs font-mono truncate max-w-full">{item.filename}</span>
                       </div>
                     ) : (
-                      <img
+                      <AuthGalleryImg
                         src={item.url}
                         alt={item.prompt || item.filename}
-                        referrerPolicy="no-referrer"
                         loading="lazy"
                         onError={() =>
                           setBrokenFiles((prev) => ({ ...prev, [item.filename]: true }))
@@ -564,10 +635,9 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
 
           <div className="w-full max-w-6xl max-h-full bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl">
             <div className="lg:col-span-8 bg-[#050505] flex items-center justify-center min-h-[300px] max-h-[75vh] p-4">
-              <img
+              <AuthGalleryImg
                 src={activeLightboxItem.url}
                 alt={activeLightboxItem.prompt || activeLightboxItem.filename}
-                referrerPolicy="no-referrer"
                 className="max-w-full max-h-[70vh] object-contain rounded"
               />
             </div>

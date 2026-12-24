@@ -10,6 +10,7 @@ import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
 import { CloudflareStudio } from './components/CloudflareStudio';
 import { FolderGallery } from './components/FolderGallery';
+import { ImageGenGateModal } from './components/ImageGenGateModal';
 import { type CloudflareGenerationSettings } from './components/CloudflareQuickBar';
 import { BlockModal } from './components/BlockModal';
 import { PromptBlock, BlockFormData, ViewMode, type GeneratedImage, type GalleryImage } from './types';
@@ -25,9 +26,13 @@ import {
   generateCloudflareImage,
   fetchGalleryImages,
   deleteGalleryImage,
+  fetchImageGenAuthStatus,
+  setupImageGenPassword,
+  unlockImageGen,
+  clearImageGenSessionToken,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -42,6 +47,11 @@ const App: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const seedingRef = useRef(false);
   const [manualCopyText, setManualCopyText] = useState<string | null>(null);
+
+  // Software switch & password gate for Cloudflare image generation
+  const [imageGenUnlocked, setImageGenUnlocked] = useState(false);
+  const [hasImageGenPassword, setHasImageGenPassword] = useState(true);
+  const [isGateModalOpen, setIsGateModalOpen] = useState(false);
 
   // Cloudflare Workers AI shared state
   const [cfModels, setCfModels] = useState<CloudflareImageModel[]>(CLOUDFLARE_IMAGE_MODELS);
@@ -68,6 +78,17 @@ const App: React.FC = () => {
   const [isLoadingGallery, setIsLoadingGallery] = useState(false);
   const [galleryError, setGalleryError] = useState<string | null>(null);
 
+  const handleDisableImageGen = useCallback(() => {
+    clearImageGenSessionToken();
+    setImageGenUnlocked(false);
+    setGenerationError(null);
+    setGalleryItems([]);
+    setGeneratedImages([]);
+    setViewMode((prev) =>
+      prev === ViewMode.GALLERY || prev === ViewMode.FOLDER_GALLERY ? ViewMode.EDITOR : prev
+    );
+  }, []);
+
   const loadFolderGallery = useCallback(async () => {
     setIsLoadingGallery(true);
     setGalleryError(null);
@@ -75,25 +96,54 @@ const App: React.FC = () => {
       const data = await fetchGalleryImages();
       setGalleryItems(data.items);
     } catch (err) {
-      setGalleryError(err instanceof Error ? err.message : 'Unable to load gallery folder.');
+      const msg = err instanceof Error ? err.message : 'Unable to load gallery folder.';
+      if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
+        handleDisableImageGen();
+      } else {
+        setGalleryError(msg);
+      }
     } finally {
       setIsLoadingGallery(false);
     }
+  }, [handleDisableImageGen]);
+
+  const handleOpenEnableImageGen = useCallback(() => {
+    fetchImageGenAuthStatus()
+      .then((status) => {
+        setHasImageGenPassword(status.hasPassword);
+      })
+      .catch(() => {});
+    setIsGateModalOpen(true);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    fetchCloudflareModels().then((data) => {
-      if (!active) return;
+  const handleSubmitImageGenPassword = useCallback(
+    async (password: string, isSetup: boolean) => {
+      if (isSetup) {
+        await setupImageGenPassword(password);
+      } else {
+        await unlockImageGen(password);
+      }
+      setHasImageGenPassword(true);
+      setImageGenUnlocked(true);
+      const data = await fetchCloudflareModels();
       setCfModels(data.models);
       setCfConfigured(data.configured);
       setCfConfigHint(data.configHint);
-      loadFolderGallery();
+      await loadFolderGallery();
+    },
+    [loadFolderGallery]
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchImageGenAuthStatus().then((status) => {
+      if (!active) return;
+      setHasImageGenPassword(status.hasPassword);
     });
     return () => {
       active = false;
     };
-  }, [loadFolderGallery]);
+  }, []);
 
   const handleSelectCloudflareModel = useCallback(
     (modelId: string) => {
@@ -114,6 +164,10 @@ const App: React.FC = () => {
   }, []);
 
   const handleGenerateImage = useCallback(async () => {
+    if (!imageGenUnlocked) {
+      handleOpenEnableImageGen();
+      return;
+    }
     const cleanPrompt = formatPromptForCopy(prompt);
     if (!cleanPrompt || isGeneratingImage) return;
     setIsGeneratingImage(true);
@@ -149,11 +203,21 @@ const App: React.FC = () => {
         loadFolderGallery();
       }
     } catch (err) {
-      setGenerationError(err instanceof Error ? err.message : 'Image generation failed.');
+      const msg = err instanceof Error ? err.message : 'Image generation failed.';
+      if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
+        handleDisableImageGen();
+        setIsGateModalOpen(true);
+      } else {
+        setGenerationError(msg);
+      }
     } finally {
       setIsGeneratingImage(false);
     }
-  }, [prompt, isGeneratingImage, cfSettings, loadFolderGallery]);
+  }, [imageGenUnlocked, handleOpenEnableImageGen, prompt, isGeneratingImage, cfSettings, loadFolderGallery, handleDisableImageGen]);
+
+  useEffect(() => {
+    setGalleryError(null);
+  }, [viewMode]);
 
   const handleDeleteGalleryItem = useCallback(async (filename: string) => {
     await deleteGalleryImage(filename);
@@ -345,29 +409,46 @@ const App: React.FC = () => {
                   <Shield size={14} /> Marvel
                 </button>
               </div>
-              <button
-                onClick={() => setViewMode(ViewMode.GALLERY)}
-                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
-                  viewMode === ViewMode.GALLERY
-                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
-                    : 'text-sky-400/90 hover:text-white bg-sky-950/30 hover:bg-sky-900/40 border border-sky-500/20'
-                }`}
-              >
-                <Cloud size={14} /> Cloudflare AI Models
-              </button>
-              <button
-                onClick={() => {
-                  setViewMode(ViewMode.FOLDER_GALLERY);
-                  loadFolderGallery();
-                }}
-                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all tabular-nums ${
-                  viewMode === ViewMode.FOLDER_GALLERY
-                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
-                    : 'text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/70'
-                }`}
-              >
-                <FolderOpen size={14} /> Folder Gallery ({galleryItems.length})
-              </button>
+              {imageGenUnlocked ? (
+                <>
+                  <button
+                    onClick={() => setViewMode(ViewMode.GALLERY)}
+                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                      viewMode === ViewMode.GALLERY
+                        ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
+                        : 'text-sky-400/90 hover:text-white bg-sky-950/30 hover:bg-sky-900/40 border border-sky-500/20'
+                    }`}
+                  >
+                    <Cloud size={14} /> Cloudflare AI Models
+                  </button>
+                  <button
+                    onClick={() => {
+                      setViewMode(ViewMode.FOLDER_GALLERY);
+                      loadFolderGallery();
+                    }}
+                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all tabular-nums ${
+                      viewMode === ViewMode.FOLDER_GALLERY
+                        ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
+                        : 'text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/70'
+                    }`}
+                  >
+                    <FolderOpen size={14} /> Folder Gallery ({galleryItems.length})
+                  </button>
+                  <button
+                    onClick={handleDisableImageGen}
+                    className="w-full flex items-center justify-center gap-2 py-1.5 rounded-lg text-[10px] uppercase font-bold tracking-widest text-slate-400 hover:text-white bg-slate-950 hover:bg-slate-800 border border-slate-800 transition-all"
+                  >
+                    <Lock size={12} /> Disable Image Generation
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={handleOpenEnableImageGen}
+                  className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-all"
+                >
+                  <Lock size={13} className="text-sky-400" /> Enable Image Generation
+                </button>
+              )}
            </div>
            <BlockLibrary 
              blocks={blocks} 
@@ -393,13 +474,16 @@ const App: React.FC = () => {
             <div className="w-8" />
         </div>
         
-        {viewMode === ViewMode.EDITOR ? (
+        {viewMode === ViewMode.EDITOR || (!imageGenUnlocked && (viewMode === ViewMode.GALLERY || viewMode === ViewMode.FOLDER_GALLERY)) ? (
           <PromptCanvas 
             prompt={prompt} 
             setPrompt={setPrompt} 
             onRandomize={handleRandomizePrompt} 
             onSaveAsBlock={handleCanvasSaveAsBlock}
             refreshTrigger={refreshHistoryTrigger}
+            imageGenUnlocked={imageGenUnlocked}
+            onRequestEnableImageGen={handleOpenEnableImageGen}
+            onDisableImageGen={handleDisableImageGen}
             cloudflareModels={cfModels}
             cloudflareConfigured={cfConfigured}
             cloudflareConfigHint={cfConfigHint}
@@ -416,7 +500,7 @@ const App: React.FC = () => {
               loadFolderGallery();
             }}
           />
-        ) : viewMode === ViewMode.GALLERY ? (
+        ) : viewMode === ViewMode.GALLERY && imageGenUnlocked ? (
           <CloudflareStudio
             prompt={prompt}
             setPrompt={setPrompt}
@@ -440,7 +524,7 @@ const App: React.FC = () => {
               loadFolderGallery();
             }}
           />
-        ) : viewMode === ViewMode.FOLDER_GALLERY ? (
+        ) : viewMode === ViewMode.FOLDER_GALLERY && imageGenUnlocked ? (
           <FolderGallery
             items={galleryItems}
             isLoading={isLoadingGallery}
@@ -478,6 +562,13 @@ const App: React.FC = () => {
         initialData={modalInitialData} 
         availableTags={availableTags} 
         blocks={blocks} 
+      />
+
+      <ImageGenGateModal
+        isOpen={isGateModalOpen}
+        hasPassword={hasImageGenPassword}
+        onClose={() => setIsGateModalOpen(false)}
+        onSubmitPassword={handleSubmitImageGenPassword}
       />
 
       {manualCopyText !== null && (

@@ -12,6 +12,7 @@ import {
   Info,
   Image as ImageIcon,
   FolderOpen,
+  Lock,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -45,6 +46,7 @@ interface CloudflareQuickBarProps {
   latestImage: GeneratedImage | null;
   onOpenStudio: () => void;
   onOpenFolderGallery?: () => void;
+  onDisableImageGen?: () => void;
 }
 
 export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
@@ -61,6 +63,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   latestImage,
   onOpenStudio,
   onOpenFolderGallery,
+  onDisableImageGen,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -120,6 +123,17 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             <ExternalLink size={12} />
             Open Model Studio
           </button>
+          {onDisableImageGen && (
+            <button
+              type="button"
+              onClick={onDisableImageGen}
+              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-950 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              title="Lock and hide Cloudflare image generation controls"
+            >
+              <Lock size={12} />
+              Disable
+            </button>
+          )}
         </div>
       </div>
 

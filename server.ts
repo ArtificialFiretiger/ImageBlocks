@@ -47,10 +47,112 @@ import crypto from 'node:crypto';
 const PORT = Number(process.env.PORT) || 3000;
 const BASE_PATH = '/imageblocks';
 const GALLERY_DIR = path.resolve(__dirname, 'gallery');
+const AUTH_STORE_PATH = path.resolve(__dirname, '.imagegen-auth.json');
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
+const AUTH_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+
+const TOKEN_SIGNING_KEY = crypto
+  .createHash('sha256')
+  .update(process.env.SESSION_SECRET || crypto.randomBytes(32))
+  .digest();
+
+interface StoredPasswordRecord {
+  salt: string;
+  hash: string;
+}
+
+function readStoredPasswordRecord(): StoredPasswordRecord | null {
+  if (!fs.existsSync(AUTH_STORE_PATH)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(AUTH_STORE_PATH, 'utf8')) as Partial<StoredPasswordRecord>;
+    if (typeof parsed.salt === 'string' && typeof parsed.hash === 'string' && parsed.salt && parsed.hash) {
+      return { salt: parsed.salt, hash: parsed.hash };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isImageGenPasswordConfigured(): boolean {
+  const envPw = (process.env.IMAGE_GEN_PASSWORD || '').trim();
+  if (envPw.length > 0) return true;
+  return readStoredPasswordRecord() !== null;
+}
+
+function verifyImageGenPassword(candidate: string): boolean {
+  const envPw = (process.env.IMAGE_GEN_PASSWORD || '').trim();
+  if (envPw.length > 0) {
+    const a = Buffer.from(candidate, 'utf8');
+    const b = Buffer.from(envPw, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+  const record = readStoredPasswordRecord();
+  if (!record) return false;
+  try {
+    const expected = Buffer.from(record.hash, 'hex');
+    const derived = crypto.scryptSync(candidate, record.salt, 64);
+    if (expected.length !== derived.length) return false;
+    return crypto.timingSafeEqual(expected, derived);
+  } catch {
+    return false;
+  }
+}
+
+function createAuthToken(): string {
+  const exp = Date.now() + AUTH_TOKEN_TTL_MS;
+  const nonce = crypto.randomBytes(12).toString('hex');
+  const payload = `${exp}.${nonce}`;
+  const sig = crypto.createHmac('sha256', TOKEN_SIGNING_KEY).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function extractRequestToken(req: Request): string {
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
+    return auth.slice(7).trim();
+  }
+  const alt = req.headers['x-imagegen-token'];
+  if (typeof alt === 'string' && alt.trim()) {
+    return alt.trim();
+  }
+  return '';
+}
+
+function verifyAuthToken(token: string): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [expStr, nonce, sig] = parts;
+  if (!/^\d+$/.test(expStr) || !/^[a-f0-9]+$/.test(nonce) || !/^[a-f0-9]{64}$/.test(sig)) {
+    return false;
+  }
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  const expectedSig = crypto
+    .createHmac('sha256', TOKEN_SIGNING_KEY)
+    .update(`${expStr}.${nonce}`)
+    .digest('hex');
+  const a = Buffer.from(sig, 'hex');
+  const b = Buffer.from(expectedSig, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function requireImageGenAuth(req: Request, res: Response): boolean {
+  const token = extractRequestToken(req);
+  if (!verifyAuthToken(token)) {
+    res.status(401).json({
+      error: 'Image generation is locked. Enter the password to unlock.',
+      code: 'AUTH_REQUIRED',
+    });
+    return false;
+  }
+  return true;
+}
 
 interface GallerySidecar {
   id: string;
@@ -272,15 +374,66 @@ function buildCloudflareRequest(
 
 const cloudflareRouter = express.Router();
 
+cloudflareRouter.get('/auth/status', (req: Request, res: Response) => {
+  res.json({
+    hasPassword: isImageGenPasswordConfigured(),
+    unlocked: verifyAuthToken(extractRequestToken(req)),
+  });
+});
+
+cloudflareRouter.post('/auth/setup', (req: Request, res: Response) => {
+  if (isImageGenPasswordConfigured()) {
+    res.status(409).json({ error: 'Password is already configured. Please unlock instead.' });
+    return;
+  }
+  const raw = (req.body as { password?: unknown } | undefined)?.password;
+  if (typeof raw !== 'string' || raw.trim().length < 4 || raw.length > 128) {
+    res.status(400).json({ error: 'Password must be between 4 and 128 characters.' });
+    return;
+  }
+  const password = raw.trim();
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  fs.writeFileSync(AUTH_STORE_PATH, JSON.stringify({ salt, hash }, null, 2), 'utf8');
+  res.json({
+    unlocked: true,
+    hasPassword: true,
+    token: createAuthToken(),
+  });
+});
+
+cloudflareRouter.post('/auth/unlock', (req: Request, res: Response) => {
+  if (!isImageGenPasswordConfigured()) {
+    res.status(409).json({ error: 'No password configured yet. Please set a password first.' });
+    return;
+  }
+  const raw = (req.body as { password?: unknown } | undefined)?.password;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    res.status(400).json({ error: 'Password is required.' });
+    return;
+  }
+  if (!verifyImageGenPassword(raw.trim())) {
+    res.status(401).json({ error: 'Incorrect password.' });
+    return;
+  }
+  res.json({
+    unlocked: true,
+    hasPassword: true,
+    token: createAuthToken(),
+  });
+});
+
 cloudflareRouter.get('/models', (_req: Request, res: Response) => {
   const configured = Boolean(getCloudflareCredentials());
   res.json({
     configured,
     models: CLOUDFLARE_IMAGE_MODELS,
+    hasPassword: isImageGenPasswordConfigured(),
   });
 });
 
-cloudflareRouter.get('/gallery', (_req: Request, res: Response) => {
+cloudflareRouter.get('/gallery', (req: Request, res: Response) => {
+  if (!requireImageGenAuth(req, res)) return;
   try {
     const items = listGalleryItems().map((item) => ({
       ...item,
@@ -299,6 +452,7 @@ cloudflareRouter.get('/gallery', (_req: Request, res: Response) => {
 });
 
 cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
+  if (!requireImageGenAuth(req, res)) return;
   const filename = String(req.params.filename || '');
   const safePath = resolveSafeGalleryPath(filename);
   if (!safePath || !fs.existsSync(safePath)) {
@@ -309,7 +463,7 @@ cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
   const mime = getMimeForFilename(filename);
   res.setHeader('Content-Type', mime);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
   if (req.query.download === '1') {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   }
@@ -317,6 +471,7 @@ cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
 });
 
 cloudflareRouter.delete('/gallery/:filename', (req: Request, res: Response) => {
+  if (!requireImageGenAuth(req, res)) return;
   const filename = String(req.params.filename || '');
   const safePath = resolveSafeGalleryPath(filename);
   if (!safePath || !fs.existsSync(safePath)) {
@@ -339,6 +494,7 @@ cloudflareRouter.delete('/gallery/:filename', (req: Request, res: Response) => {
 });
 
 cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
+  if (!requireImageGenAuth(req, res)) return;
   const creds = getCloudflareCredentials();
   if (!creds) {
     res.status(503).json({

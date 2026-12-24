@@ -7,7 +7,19 @@ import { type GalleryImage } from '../types';
 export interface CloudflareModelsResponse {
   configured: boolean;
   models: CloudflareImageModel[];
+  hasPassword?: boolean;
   configHint?: string;
+}
+
+export interface ImageGenAuthStatus {
+  hasPassword: boolean;
+  unlocked: boolean;
+}
+
+export interface ImageGenUnlockResponse {
+  unlocked: boolean;
+  hasPassword: boolean;
+  token: string;
 }
 
 export interface CloudflareGenerateRequest {
@@ -41,6 +53,23 @@ export interface GalleryListResponse {
 type BackendMode = 'node' | 'php' | 'unknown';
 
 let detectedBackend: BackendMode = 'unknown';
+let sessionAuthToken: string | null = null;
+
+export function setImageGenSessionToken(token: string | null): void {
+  sessionAuthToken = token;
+}
+
+export function clearImageGenSessionToken(): void {
+  sessionAuthToken = null;
+}
+
+function getAuthHeaders(): Record<string, string> {
+  if (!sessionAuthToken) return {};
+  return {
+    Authorization: `Bearer ${sessionAuthToken}`,
+    'X-ImageGen-Token': sessionAuthToken,
+  };
+}
 
 function getBasePath(): string {
   const viteEnv = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env;
@@ -86,6 +115,7 @@ async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsRes
     return {
       configured: Boolean(data.configured),
       models: data.models.length > 0 ? data.models : CLOUDFLARE_IMAGE_MODELS,
+      hasPassword: typeof data.hasPassword === 'boolean' ? data.hasPassword : undefined,
       configHint: typeof data.configHint === 'string' ? data.configHint : undefined,
     };
   } catch {
@@ -115,28 +145,133 @@ export async function fetchCloudflareModels(): Promise<CloudflareModelsResponse>
   };
 }
 
-async function fetchGalleryFromEndpoint(url: string): Promise<GalleryListResponse | null> {
+async function fetchAuthStatusFromEndpoint(url: string): Promise<ImageGenAuthStatus | null> {
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...getAuthHeaders() },
     });
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (!res.ok || !contentType.includes('application/json')) {
-      return null;
-    }
-    const data = (await res.json()) as Partial<GalleryListResponse>;
-    if (!Array.isArray(data.items)) {
-      return null;
-    }
+    if (!res.ok || !contentType.includes('application/json')) return null;
+    const data = (await res.json()) as Partial<ImageGenAuthStatus>;
+    if (typeof data.hasPassword !== 'boolean') return null;
     return {
-      items: data.items.map(normalizeGalleryItem),
-      total: typeof data.total === 'number' ? data.total : data.items.length,
-      folder: typeof data.folder === 'string' ? data.folder : 'gallery',
+      hasPassword: data.hasPassword,
+      unlocked: Boolean(data.unlocked),
     };
   } catch {
     return null;
   }
+}
+
+export async function fetchImageGenAuthStatus(): Promise<ImageGenAuthStatus> {
+  const base = getBasePath();
+  if (detectedBackend === 'php') {
+    const res = await fetchAuthStatusFromEndpoint(`${base}imagegen.php?action=auth_status`);
+    if (res) return res;
+  } else if (detectedBackend === 'node') {
+    const res = await fetchAuthStatusFromEndpoint(`${base}api/cloudflare/auth/status`);
+    if (res) return res;
+  } else {
+    const nodeRes = await fetchAuthStatusFromEndpoint(`${base}api/cloudflare/auth/status`);
+    if (nodeRes) {
+      detectedBackend = 'node';
+      return nodeRes;
+    }
+    const phpRes = await fetchAuthStatusFromEndpoint(`${base}imagegen.php?action=auth_status`);
+    if (phpRes) {
+      detectedBackend = 'php';
+      return phpRes;
+    }
+  }
+  return { hasPassword: true, unlocked: false };
+}
+
+async function postAuthAction(
+  nodeUrl: string,
+  phpUrl: string,
+  password: string
+): Promise<ImageGenUnlockResponse> {
+  if (detectedBackend === 'unknown') {
+    await fetchImageGenAuthStatus();
+  }
+  const primary = detectedBackend === 'php' ? phpUrl : nodeUrl;
+  const fallback = detectedBackend === 'php' ? nodeUrl : phpUrl;
+
+  const attempt = async (url: string) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      return { isJson: false, ok: false, status: res.status, data: {} as Partial<ImageGenUnlockResponse> & { error?: string } };
+    }
+    const data = (await res.json().catch(() => ({}))) as Partial<ImageGenUnlockResponse> & { error?: string };
+    return { isJson: true, ok: res.ok, status: res.status, data };
+  };
+
+  let res = await attempt(primary);
+  if (!res.isJson) {
+    const fb = await attempt(fallback);
+    if (fb.isJson) {
+      detectedBackend = fallback.includes('imagegen.php') ? 'php' : 'node';
+      res = fb;
+    }
+  }
+
+  if (!res.isJson) {
+    throw new Error('Authentication endpoint is unavailable on this server.');
+  }
+  if (!res.ok || !res.data.token) {
+    throw new Error(res.data.error || `Authentication failed (HTTP ${res.status}).`);
+  }
+
+  sessionAuthToken = res.data.token;
+  return res.data as ImageGenUnlockResponse;
+}
+
+export async function setupImageGenPassword(password: string): Promise<ImageGenUnlockResponse> {
+  const base = getBasePath();
+  return postAuthAction(
+    `${base}api/cloudflare/auth/setup`,
+    `${base}imagegen.php?action=auth_setup`,
+    password
+  );
+}
+
+export async function unlockImageGen(password: string): Promise<ImageGenUnlockResponse> {
+  const base = getBasePath();
+  return postAuthAction(
+    `${base}api/cloudflare/auth/unlock`,
+    `${base}imagegen.php?action=unlock`,
+    password
+  );
+}
+
+async function fetchGalleryFromEndpoint(url: string): Promise<GalleryListResponse | null> {
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json', ...getAuthHeaders() },
+  });
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Unable to load gallery (HTTP ${res.status}).`);
+  }
+  const data = (await res.json()) as Partial<GalleryListResponse>;
+  if (!Array.isArray(data.items)) {
+    return null;
+  }
+  return {
+    items: data.items.map(normalizeGalleryItem),
+    total: typeof data.total === 'number' ? data.total : data.items.length,
+    folder: typeof data.folder === 'string' ? data.folder : 'gallery',
+  };
 }
 
 export async function fetchGalleryImages(): Promise<GalleryListResponse> {
@@ -174,7 +309,11 @@ export async function deleteGalleryImage(filename: string): Promise<void> {
   if (detectedBackend === 'php') {
     const res = await fetch(`${base}imagegen.php?action=delete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({ filename }),
     });
     if (!res.ok) {
@@ -186,7 +325,7 @@ export async function deleteGalleryImage(filename: string): Promise<void> {
 
   const res = await fetch(`${base}api/cloudflare/gallery/${encodeURIComponent(filename)}`, {
     method: 'DELETE',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...getAuthHeaders() },
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
@@ -202,7 +341,11 @@ async function postGenerate(url: string, payload: CloudflareGenerateRequest): Pr
 }> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...getAuthHeaders(),
+    },
     body: JSON.stringify(payload),
   });
 
@@ -269,15 +412,42 @@ export async function generateCloudflareImage(
   return attempt.data as CloudflareGenerateResponse;
 }
 
-export function triggerFileDownload(url: string, filename: string): void {
+export async function fetchAuthorizedImageBlobUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { ...getAuthHeaders() },
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function downloadAuthorizedFile(url: string, filename: string): Promise<void> {
   if (!url) return;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { ...getAuthHeaders() },
+  });
+  if (!res.ok) {
+    throw new Error(`Download failed (HTTP ${res.status}).`);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = url;
+  link.href = objectUrl;
   link.download = filename;
   link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export function triggerFileDownload(url: string, filename: string): void {
+  void downloadAuthorizedFile(url, filename);
 }
 
 export function downloadDataUrlImage(dataUrl: string, filenamePrefix: string): void {

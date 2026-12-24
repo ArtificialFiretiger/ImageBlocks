@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus } from 'lucide-react';
+import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus, Lock } from 'lucide-react';
 import { getHistory, clearHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts } from '../services/storage';
 import { SavedPrompt, type GeneratedImage } from '../types';
 import { formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
@@ -12,6 +12,9 @@ interface PromptCanvasProps {
   onRandomize: () => void;
   onSaveAsBlock?: () => void;
   refreshTrigger?: number;
+  imageGenUnlocked?: boolean;
+  onRequestEnableImageGen?: () => void;
+  onDisableImageGen?: () => void;
   cloudflareModels?: CloudflareImageModel[];
   cloudflareConfigured?: boolean | null;
   cloudflareConfigHint?: string;
@@ -32,6 +35,9 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   onRandomize,
   onSaveAsBlock,
   refreshTrigger = 0,
+  imageGenUnlocked = false,
+  onRequestEnableImageGen,
+  onDisableImageGen,
   cloudflareModels,
   cloudflareConfigured = null,
   cloudflareConfigHint,
@@ -276,7 +282,8 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
             </button>
           </div>
 
-          {cloudflareModels &&
+          {imageGenUnlocked ? (
+            cloudflareModels &&
             cloudflareSettings &&
             onSelectCloudflareModel &&
             onUpdateCloudflareSettings &&
@@ -296,8 +303,23 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 latestImage={latestImage}
                 onOpenStudio={onOpenStudio}
                 onOpenFolderGallery={onOpenFolderGallery}
+                onDisableImageGen={onDisableImageGen}
               />
-            )}
+            )
+          ) : (
+            onRequestEnableImageGen && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onRequestEnableImageGen}
+                  className="px-4 py-2.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 transition-colors flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Lock size={14} className="text-sky-400" />
+                  Enable Image Generation
+                </button>
+              </div>
+            )
+          )}
         </div>
       </div>
 

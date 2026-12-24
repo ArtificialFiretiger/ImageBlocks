@@ -4,7 +4,7 @@
 
 **AI PromptForge / Persona Engine** is a modular prompt engineering and creative character synthesis platform for cinematic visual generation, narrative worldbuilding, and prompt composition—now with a built-in **Cloudflare Workers AI** image generation proxy and model selector supporting FLUX.1, FLUX.2, Leonardo Phoenix/Lucid, SDXL, and DreamShaper.
 
-All prompt editing, block management, and studio generators run client-side; optional live image generation routes securely through either `/api/cloudflare/*` (Node/Express `server.ts`) or `imagegen.php` (automatically copied into `dist/imagegen.php` for Apache/cPanel PHP hosting) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+All prompt editing, block management, and studio generators run client-side; optional Cloudflare live image generation, **Cloudflare AI Models**, and **Folder Gallery** remain hidden behind an **Enable Image Generation** software switch until unlocked with a server-verified password, and route through either `/api/cloudflare/*` (Node/Express `server.ts`) or `imagegen.php` (automatically copied into `dist/imagegen.php` for Apache/cPanel PHP hosting) using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 ---
 
@@ -66,9 +66,14 @@ The central workspace provides a responsive, distraction-free environment for dr
 
 ---
 
-### 3. Cloudflare Workers AI Image Models & Model Studio
+### 3. Cloudflare Workers AI Image Models, Password Switch & Folder Gallery
 
-Choose from 9 curated Cloudflare Workers AI image generation models directly inside the **Editor** or in the dedicated **Cloudflare AI Models** studio view:
+All Cloudflare image generation tools—the quick generation bar inside the **Editor**, the **Cloudflare AI Models** studio, and **Folder Gallery**—stay hidden by default behind a software switch:
+
+- **Enable / Disable Image Generation Switch**: Click **Enable Image Generation** in the **Editor** bar or left navigation rail to open the unlock dialog. Once unlocked, a **Disable** switch appears in both the Editor generation bar and the sidebar so you can hide all image generation controls and clear the active session immediately.
+- **Password Verification**: Unlocking issues an in-memory signed session token verified on the server (`/api/cloudflare/*` in Node or `imagegen.php` on PHP) before exposing model generation, gallery listing, protected image fetching, or deletion endpoints. You can supply the password ahead of time via `IMAGE_GEN_PASSWORD` (env / `cloudconfig.php`), or set your chosen password directly in the first-run **Enable Image Generation** dialog (stored salted and hashed on the server).
+
+Once unlocked, choose from 9 curated Cloudflare Workers AI image generation models:
 
 - **Black Forest Labs**: FLUX.1 [schnell], FLUX.2 [dev], FLUX.2 [klein] 4B, FLUX.2 [klein] 9B
 - **Leonardo.Ai**: Leonardo Phoenix 1.0, Leonardo Lucid Origin
@@ -77,24 +82,26 @@ Choose from 9 curated Cloudflare Workers AI image generation models directly ins
 Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Every generated image is automatically saved into the server's **`gallery/`** folder (alongside a companion `.json` metadata file) and can be browsed, viewed in a full-screen lightbox, filtered by search text/model/resolution/date, sorted, downloaded, or deleted in **Folder Gallery**.
 
 **Automatic Node / PHP Proxy Routing:**
-- On Node (`server.ts`), requests route through `/api/cloudflare/models`, `/api/cloudflare/generate`, `/api/cloudflare/gallery`, and `/api/cloudflare/gallery/:filename`, saving images into `./gallery/`.
-- On static Apache / cPanel hosting (`main.yml` → FTP upload of `dist/`), `public/imagegen.php` is bundled as `dist/imagegen.php` (`/public_html/imageblocks/imagegen.php`), saving generated images into `/public_html/imageblocks/gallery/` and serving the gallery automatically via `imagegen.php?action=gallery` and `imagegen.php?action=image&file=...`.
+- On Node (`server.ts`), requests route through `/api/cloudflare/auth/status`, `/api/cloudflare/auth/setup`, `/api/cloudflare/auth/unlock`, `/api/cloudflare/models`, `/api/cloudflare/generate`, `/api/cloudflare/gallery`, and `/api/cloudflare/gallery/:filename`, saving images into `./gallery/`.
+- On static Apache / cPanel hosting (`main.yml` → FTP upload of `dist/`), `public/imagegen.php` is bundled as `dist/imagegen.php` (`/public_html/imageblocks/imagegen.php`), saving generated images into `/public_html/imageblocks/gallery/` and serving auth/gallery endpoints automatically via `imagegen.php?action=...`.
 
 **Server Setup (required for live generation):**
-- **Node / AI Studio:** Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in server environment variables (or `.env.local`; see `.env.example`):
+- **Node / AI Studio:** Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and optionally `IMAGE_GEN_PASSWORD` in server environment variables (or `.env.local`; see `.env.example`):
   ```env
   CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
   CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
+  IMAGE_GEN_PASSWORD=your_unlock_password
   ```
-- **Apache / cPanel PHP (`imagegen.php`):** Either set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in PHP/server environment variables, or create `cloudflare-config.php` or `cloudconfig.php` safely **above** `public_html` (for example `/home/<your-cpanel-user>/cloudconfig.php`), or inside `/public_html/imageblocks/cloudconfig.php` if your host restricts parent directory access (`open_basedir`):
+- **Apache / cPanel PHP (`imagegen.php`):** Either set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and optionally `IMAGE_GEN_PASSWORD` in PHP/server environment variables, or create `cloudflare-config.php` or `cloudconfig.php` safely **above** `public_html` (for example `/home/<your-cpanel-user>/cloudconfig.php`), or inside `/public_html/imageblocks/cloudconfig.php` if your host restricts parent directory access (`open_basedir`):
   ```php
   <?php
   return [
-      'account_id' => 'your_cloudflare_account_id',
-      'api_token'  => 'your_workers_ai_api_token',
+      'account_id'         => 'your_cloudflare_account_id',
+      'api_token'          => 'your_workers_ai_api_token',
+      'image_gen_password' => 'your_unlock_password', // optional; omit to set on first run
   ];
   ```
-Make sure `/public_html/imageblocks/` (or `gallery/`) is writable by PHP so generated images can be saved into `gallery/`. Credentials remain strictly server-side and are never exposed to the browser or committed to `dist/`. Prompt composition, randomizing, browsing existing gallery files, and block storage continue to work even without credentials configured.
+Make sure `/public_html/imageblocks/` (or `gallery/`) is writable by PHP so generated images and the hashed auth store (when using first-run password setup) can be saved. Credentials remain strictly server-side and are never exposed to the browser or committed to `dist/`. Prompt composition, randomizing, and block storage continue to work cleanly while image generation is disabled.
 
 ---
 

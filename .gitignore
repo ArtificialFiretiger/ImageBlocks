@@ -18,6 +18,8 @@ cloudflare-config.php
 cloudconfig.php
 cloud-config.php
 gallery/
+.imagegen-auth.json
+.imagegen-auth.php
 
 # Editor directories and files
 .vscode/*

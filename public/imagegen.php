@@ -22,6 +22,7 @@ const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20971520; // 20 MB
 const REQUEST_TIMEOUT_SECONDS = 60;
 const GALLERY_FILENAME_REGEX = '/^[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/i';
+const AUTH_TOKEN_TTL_MS = 43200000; // 12 hours
 
 /**
  * Allowlisted Cloudflare Workers AI image model catalog.
@@ -337,9 +338,20 @@ function loadPhpConfigFile(string $filePath): array
         $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
     }
 
+    $password = extractFirstString($sources, [
+        'image_gen_password',
+        'IMAGE_GEN_PASSWORD',
+        'generation_password',
+        'password',
+    ]);
+    if ($password === '') {
+        $password = readEnvValue('IMAGE_GEN_PASSWORD');
+    }
+
     return [
         'accountId' => $accountId,
         'apiToken' => $apiToken,
+        'password' => $password,
         'error' => null,
     ];
 }
@@ -386,21 +398,21 @@ function resolveCloudflareConfig(): array
 {
     $accountId = readEnvValue('CLOUDFLARE_ACCOUNT_ID');
     $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
+    $configPassword = readEnvValue('IMAGE_GEN_PASSWORD');
     $foundAnyFile = false;
     $foundFileName = null;
     $parseError = null;
 
-    if ($accountId === '' || $apiToken === '') {
-        // Check well-known constants if defined globally
+    if ($accountId === '' || $apiToken === '' || $configPassword === '') {
         $accountId = $accountId !== '' ? $accountId : extractFirstString([], ['CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID']);
         $apiToken = $apiToken !== '' ? $apiToken : extractFirstString([], ['CLOUDFLARE_API_TOKEN', 'CF_API_TOKEN']);
+        $configPassword = $configPassword !== '' ? $configPassword : extractFirstString([], ['IMAGE_GEN_PASSWORD']);
     }
 
-    if ($accountId === '' || $apiToken === '') {
+    if ($accountId === '' || $apiToken === '' || $configPassword === '') {
         $dirs = getCandidateDirs();
         $phpNames = ['cloudflare-config.php', 'cloudconfig.php', 'cloud-config.php', 'cloudflare.config.php'];
 
-        // 1. Prefer PHP config or .env safely ABOVE webroot
         foreach ($dirs['aboveWebroot'] as $dir) {
             foreach ($phpNames as $fileName) {
                 $path = $dir . DIRECTORY_SEPARATOR . $fileName;
@@ -417,13 +429,16 @@ function resolveCloudflareConfig(): array
                     if ($apiToken === '' && $parsed['apiToken'] !== '') {
                         $apiToken = $parsed['apiToken'];
                     }
-                    if ($accountId !== '' && $apiToken !== '') {
+                    if ($configPassword === '' && isset($parsed['password']) && $parsed['password'] !== '') {
+                        $configPassword = $parsed['password'];
+                    }
+                    if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
                         break 2;
                     }
                 }
             }
 
-            if ($accountId === '' || $apiToken === '') {
+            if ($accountId === '' || $apiToken === '' || $configPassword === '') {
                 $envPath = $dir . DIRECTORY_SEPARATOR . '.env';
                 if (@is_file($envPath) && @is_readable($envPath)) {
                     $foundAnyFile = true;
@@ -435,15 +450,17 @@ function resolveCloudflareConfig(): array
                     if ($apiToken === '' && isset($parsedEnv['CLOUDFLARE_API_TOKEN'])) {
                         $apiToken = trim($parsedEnv['CLOUDFLARE_API_TOKEN']);
                     }
-                    if ($accountId !== '' && $apiToken !== '') {
+                    if ($configPassword === '' && isset($parsedEnv['IMAGE_GEN_PASSWORD'])) {
+                        $configPassword = trim($parsedEnv['IMAGE_GEN_PASSWORD']);
+                    }
+                    if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
                         break;
                     }
                 }
             }
         }
 
-        // 2. If host enforces open_basedir inside webroot, also allow .php config files (never .env) in webroot
-        if ($accountId === '' || $apiToken === '') {
+        if ($accountId === '' || $apiToken === '' || $configPassword === '') {
             foreach ($dirs['inWebroot'] as $dir) {
                 foreach ($phpNames as $fileName) {
                     $path = $dir . DIRECTORY_SEPARATOR . $fileName;
@@ -460,7 +477,10 @@ function resolveCloudflareConfig(): array
                         if ($apiToken === '' && $parsed['apiToken'] !== '') {
                             $apiToken = $parsed['apiToken'];
                         }
-                        if ($accountId !== '' && $apiToken !== '') {
+                        if ($configPassword === '' && isset($parsed['password']) && $parsed['password'] !== '') {
+                            $configPassword = $parsed['password'];
+                        }
+                        if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
                             break 2;
                         }
                     }
@@ -470,27 +490,23 @@ function resolveCloudflareConfig(): array
     }
 
     if ($accountId === '' || $apiToken === '') {
-        if ($parseError !== null) {
-            return [
-                'creds' => null,
-                'hint' => $parseError,
-            ];
-        }
-        if ($foundAnyFile) {
-            return [
-                'creds' => null,
-                'hint' => "Found {$foundFileName}, but it is missing account_id or api_token (use return ['account_id' => '...', 'api_token' => '...']; or define CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN).",
-            ];
+        $hint = $parseError;
+        if ($hint === null) {
+            $hint = $foundAnyFile
+                ? "Found {$foundFileName}, but it is missing account_id or api_token (use return ['account_id' => '...', 'api_token' => '...']; or define CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN)."
+                : 'No readable cloudflare-config.php or cloudconfig.php found above public_html or inside /imageblocks/ (and server env vars are not set).';
         }
         return [
             'creds' => null,
-            'hint' => 'No readable cloudflare-config.php or cloudconfig.php found above public_html or inside /imageblocks/ (and server env vars are not set).',
+            'password' => $configPassword,
+            'hint' => $hint,
         ];
     }
 
     if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/', $accountId)) {
         return [
             'creds' => null,
+            'password' => $configPassword,
             'hint' => 'CLOUDFLARE_ACCOUNT_ID format looks invalid (expected your 32-character Cloudflare Account ID without spaces or quotes).',
         ];
     }
@@ -500,6 +516,7 @@ function resolveCloudflareConfig(): array
             'accountId' => $accountId,
             'apiToken' => $apiToken,
         ],
+        'password' => $configPassword,
         'hint' => null,
     ];
 }
@@ -739,14 +756,210 @@ function listGalleryItems(): array
     return $items;
 }
 
+function resolveAuthFilePath(): string
+{
+    $dirs = getCandidateDirs();
+    foreach ($dirs['aboveWebroot'] as $dir) {
+        $candidate = $dir . DIRECTORY_SEPARATOR . '.imagegen-auth.php';
+        if (@is_file($candidate) && @is_readable($candidate)) {
+            return $candidate;
+        }
+        if (@is_dir($dir) && @is_writable($dir)) {
+            return $candidate;
+        }
+    }
+    return __DIR__ . DIRECTORY_SEPARATOR . '.imagegen-auth.php';
+}
+
+function readAuthStore(): array
+{
+    $dirs = getCandidateDirs();
+    $paths = [];
+    foreach ($dirs['aboveWebroot'] as $dir) {
+        $paths[] = $dir . DIRECTORY_SEPARATOR . '.imagegen-auth.php';
+    }
+    $paths[] = __DIR__ . DIRECTORY_SEPARATOR . '.imagegen-auth.php';
+
+    foreach (array_unique($paths) as $path) {
+        if (@is_file($path) && @is_readable($path)) {
+            ob_start();
+            try {
+                $data = @include $path;
+                if (is_array($data)) {
+                    return $data;
+                }
+            } catch (\Throwable $e) {
+                // Ignore corrupted file
+            } finally {
+                ob_end_clean();
+            }
+        }
+    }
+    return [];
+}
+
+function writeAuthStore(array $data): bool
+{
+    $path = resolveAuthFilePath();
+    $php = "<?php\nreturn " . var_export($data, true) . ";\n";
+    return @file_put_contents($path, $php, LOCK_EX) !== false;
+}
+
+function getOrCreateHmacSecret(): string
+{
+    $envSecret = readEnvValue('SESSION_SECRET');
+    if ($envSecret !== '') {
+        return hash('sha256', $envSecret, true);
+    }
+    $store = readAuthStore();
+    if (isset($store['hmacSecret']) && is_string($store['hmacSecret']) && strlen($store['hmacSecret']) >= 32) {
+        return hash('sha256', $store['hmacSecret'], true);
+    }
+    $secretHex = bin2hex(random_bytes(32));
+    $store['hmacSecret'] = $secretHex;
+    writeAuthStore($store);
+    return hash('sha256', $secretHex, true);
+}
+
+function isImageGenPasswordConfigured(array $resolvedConfig): bool
+{
+    if (isset($resolvedConfig['password']) && is_string($resolvedConfig['password']) && $resolvedConfig['password'] !== '') {
+        return true;
+    }
+    $store = readAuthStore();
+    return isset($store['passwordHash']) && is_string($store['passwordHash']) && $store['passwordHash'] !== '';
+}
+
+function verifyImageGenPassword(string $candidate, array $resolvedConfig): bool
+{
+    if (isset($resolvedConfig['password']) && is_string($resolvedConfig['password']) && $resolvedConfig['password'] !== '') {
+        return hash_equals($resolvedConfig['password'], $candidate);
+    }
+    $store = readAuthStore();
+    $hash = $store['passwordHash'] ?? '';
+    if (!is_string($hash) || $hash === '') {
+        return false;
+    }
+    return password_verify($candidate, $hash);
+}
+
+function createAuthToken(): string
+{
+    $exp = (int) round(microtime(true) * 1000) + AUTH_TOKEN_TTL_MS;
+    $nonce = bin2hex(random_bytes(12));
+    $payload = "{$exp}.{$nonce}";
+    $sig = hash_hmac('sha256', $payload, getOrCreateHmacSecret());
+    return "{$payload}.{$sig}";
+}
+
+function extractRequestToken(): string
+{
+    $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    if (is_string($auth) && stripos($auth, 'Bearer ') === 0) {
+        return trim(substr($auth, 7));
+    }
+    $alt = $_SERVER['HTTP_X_IMAGEGEN_TOKEN'] ?? '';
+    if (is_string($alt) && trim($alt) !== '') {
+        return trim($alt);
+    }
+    return '';
+}
+
+function verifyAuthToken(string $token): bool
+{
+    if ($token === '') {
+        return false;
+    }
+    $parts = explode('.', $token);
+    if (count($parts) !== 3) {
+        return false;
+    }
+    [$expStr, $nonce, $sig] = $parts;
+    if (!preg_match('/^\d+$/', $expStr) || !preg_match('/^[a-f0-9]+$/', $nonce) || !preg_match('/^[a-f0-9]{64}$/', $sig)) {
+        return false;
+    }
+    $nowMs = (int) round(microtime(true) * 1000);
+    if ((int) $expStr < $nowMs) {
+        return false;
+    }
+    $expected = hash_hmac('sha256', "{$expStr}.{$nonce}", getOrCreateHmacSecret());
+    return hash_equals($expected, $sig);
+}
+
+function requireImageGenAuth(): void
+{
+    if (!verifyAuthToken(extractRequestToken())) {
+        sendJson(401, [
+            'error' => 'Image generation is locked. Enter the password to unlock.',
+            'code' => 'AUTH_REQUIRED',
+        ]);
+    }
+}
+
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
+
+if ($method === 'GET' && $action === 'auth_status') {
+    $resolved = resolveCloudflareConfig();
+    sendJson(200, [
+        'hasPassword' => isImageGenPasswordConfigured($resolved),
+        'unlocked' => verifyAuthToken(extractRequestToken()),
+    ]);
+}
+
+if ($method === 'POST' && $action === 'auth_setup') {
+    $resolved = resolveCloudflareConfig();
+    if (isImageGenPasswordConfigured($resolved)) {
+        sendJson(409, ['error' => 'Password is already configured. Please unlock instead.']);
+    }
+    $raw = file_get_contents('php://input', false, null, 0, 1024);
+    $body = is_string($raw) ? json_decode($raw, true) : null;
+    $pw = is_array($body) && isset($body['password']) && is_string($body['password']) ? trim($body['password']) : '';
+    if (strlen($pw) < 4 || strlen($pw) > 128) {
+        sendJson(400, ['error' => 'Password must be between 4 and 128 characters.']);
+    }
+    $store = readAuthStore();
+    $store['passwordHash'] = password_hash($pw, PASSWORD_DEFAULT);
+    if (!isset($store['hmacSecret']) || !is_string($store['hmacSecret']) || strlen($store['hmacSecret']) < 32) {
+        $store['hmacSecret'] = bin2hex(random_bytes(32));
+    }
+    if (!writeAuthStore($store)) {
+        sendJson(500, ['error' => 'Unable to persist password configuration on this server.']);
+    }
+    sendJson(200, [
+        'unlocked' => true,
+        'hasPassword' => true,
+        'token' => createAuthToken(),
+    ]);
+}
+
+if ($method === 'POST' && $action === 'unlock') {
+    $resolved = resolveCloudflareConfig();
+    if (!isImageGenPasswordConfigured($resolved)) {
+        sendJson(409, ['error' => 'No password configured yet. Please set a password first.']);
+    }
+    $raw = file_get_contents('php://input', false, null, 0, 1024);
+    $body = is_string($raw) ? json_decode($raw, true) : null;
+    $pw = is_array($body) && isset($body['password']) && is_string($body['password']) ? trim($body['password']) : '';
+    if ($pw === '') {
+        sendJson(400, ['error' => 'Password is required.']);
+    }
+    if (!verifyImageGenPassword($pw, $resolved)) {
+        sendJson(401, ['error' => 'Incorrect password.']);
+    }
+    sendJson(200, [
+        'unlocked' => true,
+        'hasPassword' => true,
+        'token' => createAuthToken(),
+    ]);
+}
 
 if ($method === 'GET' && ($action === 'models' || $action === '')) {
     $resolved = resolveCloudflareConfig();
     $payload = [
         'configured' => $resolved['creds'] !== null,
         'models' => array_values($MODEL_CATALOG),
+        'hasPassword' => isImageGenPasswordConfigured($resolved),
         'runtime' => 'php',
     ];
     if ($resolved['hint'] !== null) {
@@ -756,6 +969,7 @@ if ($method === 'GET' && ($action === 'models' || $action === '')) {
 }
 
 if ($method === 'GET' && $action === 'gallery') {
+    requireImageGenAuth();
     $items = listGalleryItems();
     sendJson(200, [
         'items' => $items,
@@ -765,6 +979,7 @@ if ($method === 'GET' && $action === 'gallery') {
 }
 
 if ($method === 'GET' && $action === 'image') {
+    requireImageGenAuth();
     $fileParam = isset($_GET['file']) && is_string($_GET['file']) ? $_GET['file'] : '';
     $safePath = resolveSafeGalleryPath($fileParam);
     if ($safePath === null || !is_file($safePath) || !is_readable($safePath)) {
@@ -774,7 +989,7 @@ if ($method === 'GET' && $action === 'image') {
     $size = @filesize($safePath);
     http_response_code(200);
     header('Content-Type: ' . $mime);
-    header('Cache-Control: public, max-age=31536000, immutable');
+    header('Cache-Control: private, max-age=3600');
     if (is_int($size)) {
         header('Content-Length: ' . $size);
     }
@@ -787,6 +1002,7 @@ if ($method === 'GET' && $action === 'image') {
 }
 
 if (($method === 'DELETE') || ($method === 'POST' && $action === 'delete')) {
+    requireImageGenAuth();
     $fileParam = isset($_GET['file']) && is_string($_GET['file']) ? $_GET['file'] : '';
     if ($fileParam === '' && $method === 'POST') {
         $delRaw = file_get_contents('php://input', false, null, 0, 4096);
@@ -813,6 +1029,8 @@ if (($method === 'DELETE') || ($method === 'POST' && $action === 'delete')) {
 if ($method !== 'POST') {
     sendJson(405, ['error' => 'Method not allowed.']);
 }
+
+requireImageGenAuth();
 
 if (!function_exists('curl_init')) {
     sendJson(500, ['error' => 'PHP cURL extension is required on this server.']);
