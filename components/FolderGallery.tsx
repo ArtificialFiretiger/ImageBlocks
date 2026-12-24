@@ -16,9 +16,17 @@ import {
   AlertCircle,
   Loader2,
   RotateCcw,
+  Archive,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { type GalleryImage } from '../types';
-import { fetchAuthorizedImageBlobUrl, triggerFileDownload } from '../services/cloudflare';
+import {
+  downloadGalleryAsZip,
+  fetchAuthorizedImageBlobUrl,
+  triggerFileDownload,
+  type ZipDownloadProgress,
+} from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 
 interface FolderGalleryProps {
@@ -154,6 +162,10 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   const [deletingFilename, setDeletingFilename] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedFilenames, setSelectedFilenames] = useState<Set<string>>(() => new Set());
+  const [zipProgress, setZipProgress] = useState<ZipDownloadProgress | null>(null);
+  const [zipMode, setZipMode] = useState<'selected' | 'all' | null>(null);
+  const [zipNotice, setZipNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const modelOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -288,6 +300,12 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
     setDeleteError(null);
     try {
       await onDelete(filename);
+      setSelectedFilenames((prev) => {
+        if (!prev.has(filename)) return prev;
+        const next = new Set(prev);
+        next.delete(filename);
+        return next;
+      });
       if (lightboxFilename === filename) {
         setLightboxFilename(null);
       }
@@ -295,6 +313,99 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
       setDeleteError(err instanceof Error ? err.message : 'Unable to delete image.');
     } finally {
       setDeletingFilename(null);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedFilenames((prev) => {
+      if (prev.size === 0) return prev;
+      const valid = new Set(items.map((item) => item.filename));
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((name) => {
+        if (valid.has(name)) {
+          next.add(name);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const selectedVisibleCount = useMemo(
+    () => filteredItems.reduce((count, item) => count + (selectedFilenames.has(item.filename) ? 1 : 0), 0),
+    [filteredItems, selectedFilenames]
+  );
+
+  const selectedItems = useMemo(
+    () => items.filter((item) => selectedFilenames.has(item.filename)),
+    [items, selectedFilenames]
+  );
+
+  const allFilteredSelected =
+    filteredItems.length > 0 && selectedVisibleCount === filteredItems.length;
+
+  const isZipping = zipProgress !== null;
+
+  const handleToggleSelect = (filename: string) => {
+    setSelectedFilenames((prev) => {
+      const next = new Set(prev);
+      if (next.has(filename)) {
+        next.delete(filename);
+      } else {
+        next.add(filename);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllFiltered = () => {
+    setZipNotice(null);
+    setSelectedFilenames((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        filteredItems.forEach((item) => next.delete(item.filename));
+      } else {
+        filteredItems.forEach((item) => next.add(item.filename));
+      }
+      return next;
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedFilenames(new Set());
+  };
+
+  const handleDownloadZip = async (
+    targetItems: GalleryImage[],
+    label: string,
+    mode: 'selected' | 'all'
+  ) => {
+    if (!targetItems.length || isZipping) return;
+    setZipNotice(null);
+    setZipMode(mode);
+    setZipProgress({ done: 0, total: targetItems.length, stage: 'fetching' });
+    try {
+      const result = await downloadGalleryAsZip(targetItems, label, (progress) => {
+        setZipProgress(progress);
+      });
+      const summary =
+        result.failedCount > 0
+          ? `Downloaded ${result.addedCount} ${result.addedCount === 1 ? 'image' : 'images'} in ${result.zipFilename} (${result.failedCount} failed to fetch).`
+          : `Downloaded ${result.addedCount} ${result.addedCount === 1 ? 'image' : 'images'} as ${result.zipFilename}.`;
+      setZipNotice({
+        type: result.failedCount > 0 ? 'error' : 'success',
+        text: summary,
+      });
+    } catch (err) {
+      setZipNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to create ZIP archive.',
+      });
+    } finally {
+      setZipProgress(null);
+      setZipMode(null);
     }
   };
 
@@ -445,12 +556,130 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
               </button>
             )}
           </div>
+
+          {filteredItems.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleSelectAllFiltered}
+                  disabled={isZipping}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-100 bg-slate-950 hover:bg-slate-800 border border-slate-700 disabled:opacity-50 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  {allFilteredSelected ? (
+                    <CheckSquare size={14} className="text-sky-400" />
+                  ) : (
+                    <Square size={14} className="text-slate-400" />
+                  )}
+                  {allFilteredSelected
+                    ? `Deselect All (${filteredItems.length})`
+                    : `Select All (${filteredItems.length})`}
+                </button>
+
+                {selectedFilenames.size > 0 && (
+                  <div className="flex items-center gap-2 text-xs text-slate-300 tabular-nums">
+                    <span className="font-medium text-sky-300">
+                      {selectedFilenames.size} selected
+                    </span>
+                    {selectedFilenames.size > selectedVisibleCount && (
+                      <span className="text-slate-500">
+                        ({selectedFilenames.size - selectedVisibleCount} filtered out)
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleClearSelection}
+                      disabled={isZipping}
+                      className="text-slate-400 hover:text-white underline underline-offset-2 disabled:opacity-50"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedItems.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isZipping}
+                    onClick={() => handleDownloadZip(selectedItems, 'gallery-selected', 'selected')}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    {zipMode === 'selected' ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Download size={14} />
+                    )}
+                    {zipMode === 'selected' && zipProgress
+                      ? zipProgress.stage === 'zipping'
+                        ? 'Building ZIP...'
+                        : `Zipping ${zipProgress.done}/${zipProgress.total}...`
+                      : `Download Selected (${selectedItems.length})`}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isZipping}
+                  onClick={() =>
+                    handleDownloadZip(
+                      filteredItems,
+                      hasActiveFilters ? 'gallery-filtered' : 'gallery-all',
+                      'all'
+                    )
+                  }
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  {zipMode === 'all' ? (
+                    <Loader2 size={14} className="animate-spin text-sky-400" />
+                  ) : (
+                    <Archive size={14} className="text-sky-400" />
+                  )}
+                  {zipMode === 'all' && zipProgress
+                    ? zipProgress.stage === 'zipping'
+                      ? 'Building ZIP...'
+                      : `Zipping ${zipProgress.done}/${zipProgress.total}...`
+                    : hasActiveFilters
+                      ? `Download Filtered ZIP (${filteredItems.length})`
+                      : `Download All as ZIP (${filteredItems.length})`}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {(error || deleteError) && (
           <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
             <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-400" />
             <span>{deleteError || error}</span>
+          </div>
+        )}
+
+        {zipNotice && (
+          <div
+            className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-xs ${
+              zipNotice.type === 'success'
+                ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+                : 'bg-amber-950/35 border-amber-500/35 text-amber-200'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {zipNotice.type === 'success' ? (
+                <Check size={15} className="shrink-0 text-emerald-400" />
+              ) : (
+                <AlertCircle size={15} className="shrink-0 text-amber-400" />
+              )}
+              <span>{zipNotice.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZipNotice(null)}
+              aria-label="Dismiss ZIP notice"
+              className="text-slate-400 hover:text-white p-0.5"
+            >
+              <X size={14} />
+            </button>
           </div>
         )}
 
@@ -500,35 +729,59 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
             {filteredItems.map((item) => {
               const isBroken = Boolean(brokenFiles[item.filename]);
               const isDeleting = deletingFilename === item.filename;
+              const isSelected = selectedFilenames.has(item.filename);
               return (
                 <article
                   key={item.filename}
-                  className="bg-slate-900/50 border border-slate-800 rounded-xl overflow-hidden flex flex-col transition-colors hover:border-slate-700"
+                  className={`bg-slate-900/50 border rounded-xl overflow-hidden flex flex-col transition-all ${
+                    isSelected
+                      ? 'border-sky-500 ring-2 ring-sky-500/40'
+                      : 'border-slate-800 hover:border-slate-700'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setLightboxFilename(item.filename)}
-                    className="group relative aspect-square w-full bg-slate-950 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                    aria-label={`View ${item.filename}`}
-                  >
-                    {isBroken ? (
-                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 bg-gradient-to-br from-slate-900 to-slate-950 text-slate-500">
-                        <ImageIcon size={28} className="opacity-50" />
-                        <span className="text-xs font-mono truncate max-w-full">{item.filename}</span>
-                      </div>
-                    ) : (
-                      <AuthGalleryImg
-                        src={item.url}
-                        alt={item.prompt || item.filename}
-                        loading="lazy"
-                        onError={() =>
-                          setBrokenFiles((prev) => ({ ...prev, [item.filename]: true }))
-                        }
-                        className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
-                      />
-                    )}
-                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors pointer-events-none" />
-                  </button>
+                  <div className="group relative aspect-square w-full bg-slate-950 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleSelect(item.filename);
+                      }}
+                      aria-label={isSelected ? `Deselect ${item.filename}` : `Select ${item.filename}`}
+                      aria-pressed={isSelected}
+                      className={`absolute top-2.5 left-2.5 z-10 w-7 h-7 rounded-lg border flex items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                        isSelected
+                          ? 'bg-sky-500 border-sky-400 text-white shadow-md'
+                          : 'bg-slate-950/80 border-slate-600/80 text-transparent hover:border-sky-400 hover:bg-slate-900/90'
+                      }`}
+                    >
+                      <Check size={15} strokeWidth={3} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setLightboxFilename(item.filename)}
+                      className="w-full h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500"
+                      aria-label={`View ${item.filename}`}
+                    >
+                      {isBroken ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 bg-gradient-to-br from-slate-900 to-slate-950 text-slate-500">
+                          <ImageIcon size={28} className="opacity-50" />
+                          <span className="text-xs font-mono truncate max-w-full">{item.filename}</span>
+                        </div>
+                      ) : (
+                        <AuthGalleryImg
+                          src={item.url}
+                          alt={item.prompt || item.filename}
+                          loading="lazy"
+                          onError={() =>
+                            setBrokenFiles((prev) => ({ ...prev, [item.filename]: true }))
+                          }
+                          className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+                        />
+                      )}
+                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors pointer-events-none" />
+                    </button>
+                  </div>
 
                   <div className="p-4 flex-1 flex flex-col gap-3">
                     <div className="space-y-1.5">

@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import {
   ALL_IMAGE_MODELS,
   type CloudflareImageModel,
@@ -457,6 +458,127 @@ export async function downloadAuthorizedFile(url: string, filename: string): Pro
 
 export function triggerFileDownload(url: string, filename: string): void {
   void downloadAuthorizedFile(url, filename);
+}
+
+export interface ZipDownloadProgress {
+  done: number;
+  total: number;
+  stage: 'fetching' | 'zipping';
+}
+
+export interface ZipDownloadResult {
+  addedCount: number;
+  failedCount: number;
+  zipFilename: string;
+}
+
+function sanitizeZipEntryName(raw: string): string {
+  const cleaned = raw
+    .replace(/[\\/]+/g, '_')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+/, '')
+    .slice(0, 120);
+  return cleaned || 'image.png';
+}
+
+function makeUniqueZipEntryName(name: string, used: Set<string>): string {
+  if (!used.has(name)) {
+    used.add(name);
+    return name;
+  }
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  let counter = 2;
+  while (used.has(`${stem}_${counter}${ext}`)) {
+    counter += 1;
+  }
+  const unique = `${stem}_${counter}${ext}`;
+  used.add(unique);
+  return unique;
+}
+
+export async function downloadGalleryAsZip(
+  items: GalleryImage[],
+  zipLabel: string,
+  onProgress?: (progress: ZipDownloadProgress) => void
+): Promise<ZipDownloadResult> {
+  if (!items.length) {
+    throw new Error('No images selected to download.');
+  }
+
+  const zip = new JSZip();
+  const usedNames = new Set<string>();
+  const total = items.length;
+  let done = 0;
+  let addedCount = 0;
+  let failedCount = 0;
+
+  onProgress?.({ done: 0, total, stage: 'fetching' });
+
+  const concurrency = Math.min(4, total);
+  let nextIndex = 0;
+
+  const worker = async () => {
+    while (nextIndex < total) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      const item = items[idx];
+      const sourceUrl = item.downloadUrl || item.url;
+      try {
+        const res = await fetch(sourceUrl, {
+          method: 'GET',
+          headers: { ...getAuthHeaders() },
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const safeName = makeUniqueZipEntryName(sanitizeZipEntryName(item.filename), usedNames);
+        zip.file(safeName, blob);
+        addedCount += 1;
+      } catch {
+        failedCount += 1;
+      } finally {
+        done += 1;
+        onProgress?.({ done, total, stage: 'fetching' });
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  if (addedCount === 0) {
+    throw new Error('Failed to fetch images for the ZIP archive.');
+  }
+
+  onProgress?.({ done: total, total, stage: 'zipping' });
+
+  const zipBlob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'STORE',
+  });
+
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const safeLabel =
+    zipLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'gallery';
+  const zipFilename = `${safeLabel}-${dateStamp}.zip`;
+
+  const objectUrl = URL.createObjectURL(zipBlob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = zipFilename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+
+  return { addedCount, failedCount, zipFilename };
 }
 
 export function downloadDataUrlImage(dataUrl: string, filenamePrefix: string): void {
