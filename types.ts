@@ -71,6 +71,7 @@ export interface GalleryImage {
   durationMs?: number;
   sizeBytes: number;
   createdAt: number;
+  tags?: string[];
 }
 
 export interface SavedPrompt {

@@ -942,6 +942,42 @@ function saveImageToGallery(string $binaryBytes, string $mime, array $meta): ?ar
     return array_merge($cleanSidecar, buildGalleryUrls($filename));
 }
 
+function normalizeGalleryTags($rawTags): array
+{
+    if (!is_array($rawTags)) {
+        return [];
+    }
+    $seen = [];
+    $normalized = [];
+    foreach ($rawTags as $entry) {
+        if (!is_string($entry)) {
+            continue;
+        }
+        $cleaned = ltrim(trim($entry), '#');
+        $cleaned = preg_replace('/[\r\n\t]+/', ' ', $cleaned);
+        $cleaned = preg_replace('/\s+/', ' ', (string) $cleaned);
+        $cleaned = trim((string) $cleaned);
+        if (function_exists('mb_substr')) {
+            $cleaned = mb_substr($cleaned, 0, 40, 'UTF-8');
+        } else {
+            $cleaned = substr($cleaned, 0, 40);
+        }
+        if ($cleaned === '') {
+            continue;
+        }
+        $key = function_exists('mb_strtolower') ? mb_strtolower($cleaned, 'UTF-8') : strtolower($cleaned);
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $normalized[] = $cleaned;
+        if (count($normalized) >= 30) {
+            break;
+        }
+    }
+    return $normalized;
+}
+
 function listGalleryItems(): array
 {
     if (!ensureGalleryDir()) {
@@ -996,6 +1032,10 @@ function listGalleryItems(): array
             if (isset($parsed[$intKey]) && is_numeric($parsed[$intKey])) {
                 $item[$intKey] = (int) $parsed[$intKey];
             }
+        }
+        $tags = isset($parsed['tags']) ? normalizeGalleryTags($parsed['tags']) : [];
+        if (!empty($tags)) {
+            $item['tags'] = $tags;
         }
 
         $items[] = array_merge($item, buildGalleryUrls($entry));
@@ -1267,6 +1307,75 @@ if ($method === 'GET' && $action === 'image') {
     }
     readfile($safePath);
     exit;
+}
+
+if (($method === 'POST' || $method === 'PATCH' || $method === 'PUT') && ($action === 'tags' || $action === 'update_tags')) {
+    $tagRaw = file_get_contents('php://input', false, null, 0, 32768);
+    $tagBody = is_string($tagRaw) ? json_decode($tagRaw, true) : null;
+    if (!is_array($tagBody) || !isset($tagBody['tags']) || !is_array($tagBody['tags'])) {
+        sendJson(400, ['error' => 'Tags must be provided as an array of strings.']);
+    }
+    $fileParam = (string) ($tagBody['filename'] ?? $tagBody['file'] ?? ($_GET['file'] ?? ''));
+    $safePath = resolveSafeGalleryPath($fileParam);
+    if ($safePath === null || !is_file($safePath)) {
+        sendJson(404, ['error' => 'Image not found.']);
+    }
+    $filename = basename($safePath);
+    $id = preg_replace('/\.(?:png|jpe?g|webp)$/i', '', $filename);
+    $sidecarPath = dirname($safePath) . DIRECTORY_SEPARATOR . "{$id}.json";
+    $existing = [];
+    if (is_file($sidecarPath) && is_readable($sidecarPath)) {
+        $rawMeta = @file_get_contents($sidecarPath);
+        if (is_string($rawMeta)) {
+            $decoded = json_decode($rawMeta, true);
+            if (is_array($decoded)) {
+                $existing = $decoded;
+            }
+        }
+    }
+    $tags = normalizeGalleryTags($tagBody['tags']);
+    $mtime = @filemtime($safePath);
+    $fsize = @filesize($safePath);
+    $dims = function_exists('getimagesize') ? @getimagesize($safePath) : false;
+
+    $updated = [
+        'id' => (isset($existing['id']) && is_string($existing['id']) && $existing['id'] !== '') ? $existing['id'] : $id,
+        'filename' => $filename,
+        'mime' => (isset($existing['mime']) && is_string($existing['mime'])) ? $existing['mime'] : getMimeForFilename($filename),
+        'prompt' => (isset($existing['prompt']) && is_string($existing['prompt']) && $existing['prompt'] !== '') ? $existing['prompt'] : $filename,
+        'sizeBytes' => (isset($existing['sizeBytes']) && is_numeric($existing['sizeBytes'])) ? (int) $existing['sizeBytes'] : (is_int($fsize) ? $fsize : 0),
+        'createdAt' => (isset($existing['createdAt']) && is_numeric($existing['createdAt'])) ? (int) $existing['createdAt'] : (is_int($mtime) ? $mtime * 1000 : 0),
+    ];
+    foreach (['negativePrompt', 'model', 'modelName'] as $strKey) {
+        if (isset($existing[$strKey]) && is_string($existing[$strKey]) && $existing[$strKey] !== '') {
+            $updated[$strKey] = $existing[$strKey];
+        }
+    }
+    foreach (['width', 'height', 'seed', 'durationMs'] as $intKey) {
+        if (isset($existing[$intKey]) && is_numeric($existing[$intKey])) {
+            $updated[$intKey] = (int) $existing[$intKey];
+        }
+    }
+    if (!isset($updated['width']) && is_array($dims) && isset($dims[0]) && $dims[0] > 0) {
+        $updated['width'] = (int) $dims[0];
+    }
+    if (!isset($updated['height']) && is_array($dims) && isset($dims[1]) && $dims[1] > 0) {
+        $updated['height'] = (int) $dims[1];
+    }
+    if (!empty($tags)) {
+        $updated['tags'] = $tags;
+    }
+
+    if (@file_put_contents($sidecarPath, json_encode($updated, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), LOCK_EX) === false) {
+        sendJson(500, ['error' => 'Failed to save image tags in gallery folder.']);
+    }
+
+    $galleryItem = array_merge($updated, ['tags' => $tags], buildGalleryUrls($filename));
+    sendJson(200, [
+        'filename' => $filename,
+        'tags' => $tags,
+        'galleryItem' => $galleryItem,
+    ]);
 }
 
 if (($method === 'DELETE') || ($method === 'POST' && $action === 'delete')) {

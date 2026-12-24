@@ -29,6 +29,7 @@ import {
   generateCloudflareImage,
   fetchGalleryImages,
   deleteGalleryImage,
+  updateGalleryImageTags,
   fetchImageGenAuthStatus,
   setupImageGenPassword,
   unlockImageGen,
@@ -240,6 +241,16 @@ const App: React.FC = () => {
     },
     [handleDisableImageGen]
   );
+
+  const handleUpdateGalleryTags = useCallback(async (filename: string, tags: string[]) => {
+    const updated = await updateGalleryImageTags(filename, tags);
+    setGalleryItems((prev) =>
+      prev.map((item) => {
+        if (item.filename !== filename) return item;
+        return updated ? updated : { ...item, tags };
+      })
+    );
+  }, []);
 
   useEffect(() => {
     const handleFallback = (e: Event) => {
@@ -555,6 +566,7 @@ const App: React.FC = () => {
             canGenerate={imageGenUnlocked}
             onRefresh={loadFolderGallery}
             onDelete={handleDeleteGalleryItem}
+            onUpdateTags={handleUpdateGalleryTags}
             onUsePromptInEditor={(text) => {
               setPrompt(formatPromptForCopy(text));
               setViewMode(ViewMode.EDITOR);

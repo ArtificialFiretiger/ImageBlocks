@@ -109,10 +109,17 @@ export function getFullGalleryImageUrl(filename: string): string {
 }
 
 function normalizeGalleryItem(item: GalleryImage): GalleryImage {
+  const tags = Array.isArray(item.tags)
+    ? item.tags
+        .filter((t): t is string => typeof t === 'string')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : [];
   return {
     ...item,
     url: resolveGalleryAssetUrl(item.url),
     downloadUrl: resolveGalleryAssetUrl(item.downloadUrl),
+    tags,
   };
 }
 
@@ -350,6 +357,42 @@ export async function deleteGalleryImage(filename: string): Promise<void> {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(err.error || `Delete failed (HTTP ${res.status}).`);
   }
+}
+
+export async function updateGalleryImageTags(
+  filename: string,
+  tags: string[]
+): Promise<GalleryImage | null> {
+  const base = getBasePath();
+
+  if (detectedBackend === 'unknown') {
+    await fetchCloudflareModels();
+  }
+
+  const endpoint =
+    detectedBackend === 'php'
+      ? `${base}imagegen.php?action=tags`
+      : `${base}api/cloudflare/gallery/${encodeURIComponent(filename)}/tags`;
+  const method = detectedBackend === 'php' ? 'POST' : 'PATCH';
+  const payload = detectedBackend === 'php' ? { filename, tags } : { tags };
+
+  const res = await fetch(endpoint, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Unable to update tags (HTTP ${res.status}).`);
+  }
+
+  const data = (await res.json().catch(() => ({}))) as { galleryItem?: GalleryImage };
+  return data.galleryItem ? normalizeGalleryItem(data.galleryItem) : null;
 }
 
 async function postGenerate(url: string, payload: CloudflareGenerateRequest): Promise<{

@@ -168,6 +168,7 @@ interface GallerySidecar {
   durationMs?: number;
   sizeBytes: number;
   createdAt: number;
+  tags?: string[];
 }
 
 const IMAGE_FILE_REGEX = /^[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/i;
@@ -243,6 +244,28 @@ function saveImageToGallery(
   return sidecar;
 }
 
+function normalizeGalleryTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const cleaned = entry
+      .replace(/^#+/, '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(cleaned);
+    if (normalized.length >= 30) break;
+  }
+  return normalized;
+}
+
 function listGalleryItems(): GallerySidecar[] {
   ensureGalleryDir();
   const entries = fs.readdirSync(GALLERY_DIR, { withFileTypes: true });
@@ -265,6 +288,8 @@ function listGalleryItems(): GallerySidecar[] {
       }
     }
 
+    const tags = normalizeGalleryTags(parsed.tags);
+
     items.push({
       id: typeof parsed.id === 'string' && parsed.id ? parsed.id : id,
       filename: entry.name,
@@ -279,11 +304,54 @@ function listGalleryItems(): GallerySidecar[] {
       durationMs: typeof parsed.durationMs === 'number' ? parsed.durationMs : undefined,
       sizeBytes: typeof parsed.sizeBytes === 'number' ? parsed.sizeBytes : stat.size,
       createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Math.round(stat.mtimeMs),
+      tags: tags.length > 0 ? tags : undefined,
     });
   }
 
   items.sort((a, b) => b.createdAt - a.createdAt);
   return items;
+}
+
+function updateGalleryImageTags(filename: string, rawTags: unknown): GallerySidecar | null {
+  const safePath = resolveSafeGalleryPath(filename);
+  if (!safePath || !fs.existsSync(safePath)) return null;
+
+  const stat = fs.statSync(safePath);
+  const id = filename.replace(/\.(?:png|jpe?g|webp)$/i, '');
+  const sidecarPath = path.resolve(GALLERY_DIR, `${id}.json`);
+  if (!sidecarPath.startsWith(GALLERY_DIR + path.sep)) return null;
+
+  let existing: Partial<GallerySidecar> = {};
+  if (fs.existsSync(sidecarPath)) {
+    try {
+      existing = JSON.parse(fs.readFileSync(sidecarPath, 'utf8')) as Partial<GallerySidecar>;
+    } catch {
+      existing = {};
+    }
+  }
+
+  const tags = normalizeGalleryTags(rawTags);
+  const dims = readImageDimensions(fs.readFileSync(safePath));
+
+  const nextSidecar: GallerySidecar = {
+    id: typeof existing.id === 'string' && existing.id ? existing.id : id,
+    filename,
+    mime: typeof existing.mime === 'string' && existing.mime ? existing.mime : getMimeForFilename(filename),
+    prompt: typeof existing.prompt === 'string' && existing.prompt ? existing.prompt : filename,
+    negativePrompt: typeof existing.negativePrompt === 'string' ? existing.negativePrompt : undefined,
+    model: typeof existing.model === 'string' ? existing.model : undefined,
+    modelName: typeof existing.modelName === 'string' ? existing.modelName : undefined,
+    width: typeof existing.width === 'number' ? existing.width : dims?.width,
+    height: typeof existing.height === 'number' ? existing.height : dims?.height,
+    seed: typeof existing.seed === 'number' ? existing.seed : undefined,
+    durationMs: typeof existing.durationMs === 'number' ? existing.durationMs : undefined,
+    sizeBytes: typeof existing.sizeBytes === 'number' ? existing.sizeBytes : stat.size,
+    createdAt: typeof existing.createdAt === 'number' ? existing.createdAt : Math.round(stat.mtimeMs),
+    ...(tags.length > 0 ? { tags } : {}),
+  };
+
+  fs.writeFileSync(sidecarPath, JSON.stringify(nextSidecar, null, 2), 'utf8');
+  return { ...nextSidecar, tags };
 }
 
 function getCloudflareCredentials(): { accountId: string; apiToken: string } | null {
@@ -608,6 +676,39 @@ cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
   }
   res.sendFile(safePath);
 });
+
+const handleUpdateGalleryTags = (req: Request, res: Response) => {
+  const filename = String(req.params.filename || '');
+  const rawBody = req.body;
+  if (!rawBody || typeof rawBody !== 'object' || !Array.isArray((rawBody as { tags?: unknown }).tags)) {
+    res.status(400).json({ error: 'Tags must be provided as an array of strings.' });
+    return;
+  }
+
+  try {
+    const updated = updateGalleryImageTags(filename, (rawBody as { tags: unknown[] }).tags);
+    if (!updated) {
+      res.status(404).json({ error: 'Image not found.' });
+      return;
+    }
+    res.json({
+      filename: updated.filename,
+      tags: updated.tags || [],
+      galleryItem: {
+        ...updated,
+        url: `api/cloudflare/gallery/${encodeURIComponent(updated.filename)}`,
+        downloadUrl: `api/cloudflare/gallery/${encodeURIComponent(updated.filename)}?download=1`,
+      },
+    });
+  } catch (err) {
+    console.error('Gallery tag update error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: 'Failed to update image tags.' });
+  }
+};
+
+cloudflareRouter.patch('/gallery/:filename/tags', handleUpdateGalleryTags);
+cloudflareRouter.put('/gallery/:filename/tags', handleUpdateGalleryTags);
+cloudflareRouter.post('/gallery/:filename/tags', handleUpdateGalleryTags);
 
 cloudflareRouter.delete('/gallery/:filename', (req: Request, res: Response) => {
   if (!requireImageGenAuth(req, res)) return;

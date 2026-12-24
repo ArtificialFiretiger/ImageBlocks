@@ -20,6 +20,8 @@ import {
   CheckSquare,
   Square,
   Link2,
+  Tag,
+  Plus,
 } from 'lucide-react';
 import { type GalleryImage } from '../types';
 import {
@@ -39,6 +41,7 @@ interface FolderGalleryProps {
   canGenerate: boolean;
   onRefresh: () => void;
   onDelete: (filename: string) => Promise<void>;
+  onUpdateTags: (filename: string, tags: string[]) => Promise<void>;
   onUsePromptInEditor: (promptText: string) => void;
   onOpenModelsStudio: () => void;
 }
@@ -150,11 +153,13 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   canGenerate,
   onRefresh,
   onDelete,
+  onUpdateTags,
   onUsePromptInEditor,
   onOpenModelsStudio,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedModel, setSelectedModel] = useState<string>('all');
+  const [selectedTag, setSelectedTag] = useState<string>('all');
   const [selectedSize, setSelectedSize] = useState<string>('all');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
@@ -169,6 +174,11 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   const [zipProgress, setZipProgress] = useState<ZipDownloadProgress | null>(null);
   const [zipMode, setZipMode] = useState<'selected' | 'all' | null>(null);
   const [zipNotice, setZipNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [editingTagsFilename, setEditingTagsFilename] = useState<string | null>(null);
+  const [cardTagDraft, setCardTagDraft] = useState('');
+  const [lightboxTagDraft, setLightboxTagDraft] = useState('');
+  const [savingTagsFilename, setSavingTagsFilename] = useState<string | null>(null);
+  const [tagError, setTagError] = useState<string | null>(null);
 
   const modelOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -190,13 +200,35 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
     return Array.from(set).sort();
   }, [items]);
 
+  const tagOptions = useMemo(() => {
+    const map = new Map<string, { label: string; key: string; count: number }>();
+    items.forEach((item) => {
+      const seenInItem = new Set<string>();
+      (item.tags || []).forEach((rawTag) => {
+        const cleaned = rawTag.trim();
+        if (!cleaned) return;
+        const key = cleaned.toLowerCase();
+        if (seenInItem.has(key)) return;
+        seenInItem.add(key);
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { label: cleaned, key, count: 1 });
+        }
+      });
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [items]);
+
   const totalBytes = useMemo(
     () => items.reduce((sum, item) => sum + (item.sizeBytes || 0), 0),
     [items]
   );
 
   const filteredItems = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const rawQuery = searchQuery.trim().toLowerCase();
+    const query = rawQuery.startsWith('#') ? rawQuery.slice(1).trim() : rawQuery;
     const now = Date.now();
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
@@ -207,6 +239,11 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
       if (selectedModel !== 'all') {
         const key = item.model || item.modelName || 'Unknown';
         if (key !== selectedModel) return false;
+      }
+
+      if (selectedTag !== 'all') {
+        const itemTagKeys = (item.tags || []).map((t) => t.trim().toLowerCase());
+        if (!itemTagKeys.includes(selectedTag)) return false;
       }
 
       if (selectedSize !== 'all') {
@@ -229,6 +266,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
           item.model || '',
           item.filename,
           item.seed !== undefined ? String(item.seed) : '',
+          ...(item.tags || []),
         ]
           .join(' ')
           .toLowerCase();
@@ -251,7 +289,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
     });
 
     return sorted;
-  }, [items, searchQuery, selectedModel, selectedSize, dateFilter, sortBy]);
+  }, [items, searchQuery, selectedModel, selectedTag, selectedSize, dateFilter, sortBy]);
 
   const lightboxIndex = useMemo(
     () => (lightboxFilename ? filteredItems.findIndex((i) => i.filename === lightboxFilename) : -1),
@@ -278,6 +316,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedModel !== 'all' ||
+    selectedTag !== 'all' ||
     selectedSize !== 'all' ||
     dateFilter !== 'all' ||
     sortBy !== 'newest';
@@ -285,9 +324,53 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   const handleResetFilters = () => {
     setSearchQuery('');
     setSelectedModel('all');
+    setSelectedTag('all');
     setSelectedSize('all');
     setDateFilter('all');
     setSortBy('newest');
+  };
+
+  const commitTagsUpdate = async (filename: string, nextTags: string[]) => {
+    setSavingTagsFilename(filename);
+    setTagError(null);
+    try {
+      await onUpdateTags(filename, nextTags);
+    } catch (err) {
+      setTagError(err instanceof Error ? err.message : 'Unable to save image tags.');
+      throw err;
+    } finally {
+      setSavingTagsFilename(null);
+    }
+  };
+
+  const mergeAndSaveTags = async (item: GalleryImage, rawInput: string): Promise<boolean> => {
+    const candidates = rawInput
+      .split(',')
+      .map((part) => part.replace(/^#+/, '').trim().slice(0, 40))
+      .filter(Boolean);
+    if (candidates.length === 0) return false;
+
+    const existing = item.tags || [];
+    const seen = new Set(existing.map((t) => t.toLowerCase()));
+    const merged = [...existing];
+    let addedAny = false;
+    for (const c of candidates) {
+      const key = c.toLowerCase();
+      if (!seen.has(key) && merged.length < 30) {
+        seen.add(key);
+        merged.push(c);
+        addedAny = true;
+      }
+    }
+    if (!addedAny) return true;
+    await commitTagsUpdate(item.filename, merged);
+    return true;
+  };
+
+  const handleRemoveTag = async (item: GalleryImage, tagToRemove: string) => {
+    const targetKey = tagToRemove.toLowerCase();
+    const nextTags = (item.tags || []).filter((t) => t.toLowerCase() !== targetKey);
+    await commitTagsUpdate(item.filename, nextTags);
   };
 
   const handleCopyPrompt = async (text: string, id: string) => {
@@ -467,7 +550,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
         {/* Filter & Search Bar */}
         <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-            <div className="md:col-span-5 relative">
+            <div className="md:col-span-4 relative">
               <Search
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
@@ -476,13 +559,13 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter by prompt, model, seed, or filename..."
+                placeholder="Filter by prompt, tag, model, seed, or filename..."
                 aria-label="Search gallery images"
                 className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors"
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <select
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
@@ -493,6 +576,22 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                 {modelOptions.map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
+                value={selectedTag}
+                onChange={(e) => setSelectedTag(e.target.value)}
+                aria-label="Filter by tag"
+                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none"
+              >
+                <option value="all">All Tags</option>
+                {tagOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    #{opt.label} ({opt.count})
                   </option>
                 ))}
               </select>
@@ -528,6 +627,43 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
               </select>
             </div>
           </div>
+
+          {tagOptions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Filter by tag pills">
+              <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 mr-1">
+                <Tag size={12} className="text-sky-400" />
+                Tags:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedTag('all')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  selectedTag === 'all'
+                    ? 'bg-sky-600 border-sky-500 text-white'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                }`}
+              >
+                All
+              </button>
+              {tagOptions.map((opt) => {
+                const active = selectedTag === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setSelectedTag(active ? 'all' : opt.key)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors tabular-nums ${
+                      active
+                        ? 'bg-sky-600 border-sky-500 text-white'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-sky-500/50'
+                    }`}
+                  >
+                    #{opt.label} <span className="opacity-70">({opt.count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div
@@ -661,10 +797,10 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
           )}
         </div>
 
-        {(error || deleteError) && (
+        {(error || deleteError || tagError) && (
           <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
             <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-400" />
-            <span>{deleteError || error}</span>
+            <span>{tagError || deleteError || error}</span>
           </div>
         )}
 
@@ -818,6 +954,134 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                       <div className="text-[11px] text-slate-500 tabular-nums">
                         {formatDateLabel(item.createdAt)}
                       </div>
+                    </div>
+
+                    {/* Image Tags & Inline Editor */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(item.tags || []).map((tag) => {
+                          const isFiltered = selectedTag === tag.toLowerCase();
+                          const isEditingThis = editingTagsFilename === item.filename;
+                          return (
+                            <span
+                              key={tag}
+                              className={`inline-flex items-center gap-1 rounded-md border text-[11px] font-medium ${
+                                isFiltered
+                                  ? 'bg-sky-600/30 border-sky-500 text-sky-200'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSelectedTag(isFiltered ? 'all' : tag.toLowerCase())}
+                                className="px-2 py-0.5 hover:text-white transition-colors"
+                                title={isFiltered ? `Clear tag filter #${tag}` : `Filter gallery by #${tag}`}
+                              >
+                                #{tag}
+                              </button>
+                              {isEditingThis && (
+                                <button
+                                  type="button"
+                                  disabled={savingTagsFilename === item.filename}
+                                  onClick={() => handleRemoveTag(item, tag)}
+                                  aria-label={`Remove tag ${tag} from ${item.filename}`}
+                                  className="pr-1.5 text-slate-400 hover:text-red-400 disabled:opacity-40"
+                                >
+                                  <X size={11} />
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingTagsFilename === item.filename) {
+                              setEditingTagsFilename(null);
+                              setCardTagDraft('');
+                            } else {
+                              setEditingTagsFilename(item.filename);
+                              setCardTagDraft('');
+                              setTagError(null);
+                            }
+                          }}
+                          aria-label={
+                            editingTagsFilename === item.filename
+                              ? `Finish editing tags for ${item.filename}`
+                              : `Edit tags for ${item.filename}`
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors ${
+                            editingTagsFilename === item.filename
+                              ? 'bg-sky-600 border-sky-500 text-white'
+                              : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-sky-300 hover:border-sky-500/40'
+                          }`}
+                        >
+                          <Tag size={11} />
+                          {editingTagsFilename === item.filename
+                            ? 'Done'
+                            : (item.tags || []).length > 0
+                              ? 'Edit Tags'
+                              : '+ Tag'}
+                        </button>
+                      </div>
+
+                      {editingTagsFilename === item.filename && (
+                        <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2 space-y-2">
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!cardTagDraft.trim()) return;
+                              await mergeAndSaveTags(item, cardTagDraft);
+                              setCardTagDraft('');
+                            }}
+                            className="flex items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              value={cardTagDraft}
+                              onChange={(e) => setCardTagDraft(e.target.value)}
+                              placeholder="Add tags (comma-separated)..."
+                              aria-label={`New tag for ${item.filename}`}
+                              disabled={savingTagsFilename === item.filename}
+                              className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-md px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={!cardTagDraft.trim() || savingTagsFilename === item.filename}
+                              className="px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
+                            >
+                              {savingTagsFilename === item.filename ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <Plus size={12} />
+                              )}
+                              Add
+                            </button>
+                          </form>
+                          {tagOptions.some(
+                            (opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key)
+                          ) && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[10px] text-slate-500 mr-0.5">Quick add:</span>
+                              {tagOptions
+                                .filter((opt) => !(item.tags || []).some((t) => t.toLowerCase() === opt.key))
+                                .slice(0, 6)
+                                .map((opt) => (
+                                  <button
+                                    key={opt.key}
+                                    type="button"
+                                    disabled={savingTagsFilename === item.filename}
+                                    onClick={() => mergeAndSaveTags(item, opt.label)}
+                                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-400 hover:text-sky-300"
+                                  >
+                                    +{opt.label}
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-auto pt-2.5 border-t border-slate-800/80 space-y-1.5">
@@ -978,6 +1242,100 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                   </p>
                 </div>
               )}
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Tag size={13} className="text-sky-400" />
+                  Tags
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(activeLightboxItem.tags || []).length === 0 ? (
+                    <span className="text-xs text-slate-500">No tags added yet.</span>
+                  ) : (
+                    (activeLightboxItem.tags || []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTag(tag.toLowerCase());
+                            setLightboxFilename(null);
+                          }}
+                          className="hover:text-sky-300"
+                          title={`Filter gallery by #${tag}`}
+                        >
+                          #{tag}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingTagsFilename === activeLightboxItem.filename}
+                          onClick={() => handleRemoveTag(activeLightboxItem, tag)}
+                          aria-label={`Remove tag ${tag} in lightbox`}
+                          className="text-slate-400 hover:text-red-400 disabled:opacity-40"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!lightboxTagDraft.trim()) return;
+                    await mergeAndSaveTags(activeLightboxItem, lightboxTagDraft);
+                    setLightboxTagDraft('');
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={lightboxTagDraft}
+                    onChange={(e) => setLightboxTagDraft(e.target.value)}
+                    placeholder="Add tags (comma-separated)..."
+                    aria-label="Add tag in lightbox"
+                    disabled={savingTagsFilename === activeLightboxItem.filename}
+                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!lightboxTagDraft.trim() || savingTagsFilename === activeLightboxItem.filename}
+                    className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
+                  >
+                    {savingTagsFilename === activeLightboxItem.filename ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Plus size={13} />
+                    )}
+                    Add
+                  </button>
+                </form>
+                {tagOptions.some(
+                  (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
+                ) && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    <span className="text-[11px] text-slate-500 mr-1">Existing tags:</span>
+                    {tagOptions
+                      .filter(
+                        (opt) => !(activeLightboxItem.tags || []).some((t) => t.toLowerCase() === opt.key)
+                      )
+                      .slice(0, 8)
+                      .map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={savingTagsFilename === activeLightboxItem.filename}
+                          onClick={() => mergeAndSaveTags(activeLightboxItem, opt.label)}
+                          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 hover:text-sky-300"
+                        >
+                          +{opt.label}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
 
               <div className="mt-auto space-y-2.5 pt-3 border-t border-slate-800">
                 <button
