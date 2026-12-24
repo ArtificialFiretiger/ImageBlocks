@@ -17,9 +17,10 @@ import {
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
   type CloudflareImageModel,
+  type ImageProviderId,
 } from '../data/cloudflareModels';
 import { type GeneratedImage } from '../types';
-import { downloadDataUrlImage } from '../services/cloudflare';
+import { downloadDataUrlImage, type ProviderConfigStatus } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 
 export interface CloudflareGenerationSettings {
@@ -37,6 +38,7 @@ interface CloudflareQuickBarProps {
   models: CloudflareImageModel[];
   configured: boolean | null;
   configHint?: string;
+  providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -54,6 +56,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   models,
   configured,
   configHint,
+  providerStatuses,
   settings,
   onSelectModel,
   onUpdateSettings,
@@ -69,6 +72,15 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
+  const selectedProviderId: ImageProviderId =
+    selectedModel?.apiProvider === 'pruna' ? 'pruna' : 'cloudflare';
+  const activeProviderStatus = providerStatuses?.[selectedProviderId];
+  const activeProviderConfigured =
+    activeProviderStatus !== undefined ? activeProviderStatus.configured : configured;
+  const activeProviderHint = activeProviderStatus?.configHint || (selectedProviderId === 'cloudflare' ? configHint : undefined);
+  const cloudflareModels = models.filter((m) => m.apiProvider !== 'pruna');
+  const prunaModels = models.filter((m) => m.apiProvider === 'pruna');
+
   const canGenerate = Boolean(prompt.trim()) && !isGenerating;
   const activePreset =
     CLOUDFLARE_RESOLUTION_PRESETS.find(
@@ -94,9 +106,11 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             <Cloud size={16} />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-white leading-tight">Cloudflare Workers AI</h2>
+            <h2 className="text-sm font-bold text-white leading-tight">
+              AI Image Generation · {selectedModel?.provider || 'Cloudflare Workers AI'}
+            </h2>
             <p className="text-[11px] text-slate-400">
-              Choose an image model and generate directly from your prompt.
+              Choose a Cloudflare Workers AI or Pruna AI model and generate directly from your prompt.
             </p>
           </div>
         </div>
@@ -125,7 +139,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
               type="button"
               onClick={onDisableImageGen}
               className="px-3 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-950 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1.5 whitespace-nowrap"
-              title="Lock and hide Cloudflare image generation controls"
+              title="Lock and hide image generation controls"
             >
               <Lock size={12} />
               Disable
@@ -134,17 +148,23 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
         </div>
       </div>
 
-      {configured === false && (
+      {activeProviderConfigured === false && (
         <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs">
           <Info size={15} className="shrink-0 mt-0.5 text-amber-400" />
           <p className="leading-relaxed">
-            {configHint || (
-              <>
-                Server credentials aren&apos;t set yet. Configure <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
-                <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (or{' '}
-                <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span>).
-              </>
-            )}
+            {activeProviderHint ||
+              (selectedProviderId === 'pruna' ? (
+                <>
+                  Pruna AI key isn&apos;t set yet. Configure <span className="font-mono text-amber-100">PRUNA_API_KEY</span> in server environment variables (or{' '}
+                  <span className="font-mono text-amber-100">pruna_api_key</span> in <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">pruna-config.php</span>).
+                </>
+              ) : (
+                <>
+                  Server credentials aren&apos;t set yet. Configure <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+                  <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (or{' '}
+                  <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span>).
+                </>
+              ))}
           </p>
         </div>
       )}
@@ -160,11 +180,22 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             onChange={(e) => onSelectModel(e.target.value)}
             className="w-full bg-slate-950 border border-slate-700 hover:border-slate-600 focus:border-sky-500 rounded-lg px-3 py-2.5 text-sm text-slate-100 focus:outline-none transition-colors"
           >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} — {m.provider} ({m.badge})
-              </option>
-            ))}
+            <optgroup label="Cloudflare Workers AI">
+              {cloudflareModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} — {m.provider} ({m.badge})
+                </option>
+              ))}
+            </optgroup>
+            {prunaModels.length > 0 && (
+              <optgroup label="Pruna AI">
+                {prunaModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} — {m.provider} ({m.badge})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
 
@@ -220,16 +251,21 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
           {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => {
             const isSelected =
               settings.width === preset.width && settings.height === preset.height;
+            const supportedByModel =
+              supportsDimensions &&
+              (!selectedModel?.supportedAspectRatios ||
+                selectedModel.supportsCustomDimensions ||
+                selectedModel.supportedAspectRatios.includes(preset.ratio));
             return (
               <button
                 key={preset.id}
                 type="button"
-                disabled={!supportsDimensions}
+                disabled={!supportedByModel}
                 onClick={() => onUpdateSettings({ width: preset.width, height: preset.height })}
                 aria-pressed={isSelected}
                 title={preset.label}
                 className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
-                  !supportsDimensions
+                  !supportedByModel
                     ? isSelected
                       ? 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
                       : 'bg-slate-950/60 border-slate-800/80 text-slate-600 cursor-not-allowed'

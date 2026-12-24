@@ -191,6 +191,182 @@ $MODEL_CATALOG = [
         'supportsDimensions' => true,
         'stepsParamName' => 'num_steps',
     ],
+    'pruna:p-image' => [
+        'id' => 'pruna:p-image',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'p-image',
+        'name' => 'P-Image',
+        'provider' => 'Pruna AI',
+        'description' => 'Ultra-fast flagship text-to-image model supporting preset and custom ratios.',
+        'badge' => 'Fast',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => true,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:p-image-2' => [
+        'id' => 'pruna:p-image-2',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'p-image-2',
+        'name' => 'P-Image 2',
+        'provider' => 'Pruna AI',
+        'description' => 'Next-generation Pruna model tuned for high visual fidelity and lighting.',
+        'badge' => 'Quality',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:p-image-ideogram' => [
+        'id' => 'pruna:p-image-ideogram',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'p-image-ideogram',
+        'name' => 'P-Image Ideogram',
+        'provider' => 'Pruna AI',
+        'description' => 'Pruna × Ideogram pipeline specialized for crisp typography and layout design.',
+        'badge' => 'Typography',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:z-image-turbo' => [
+        'id' => 'pruna:z-image-turbo',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'z-image-turbo',
+        'name' => 'Z-Image Turbo',
+        'provider' => 'Pruna AI',
+        'description' => 'Accelerated 6B text-to-image model built for rapid creative iterations.',
+        'badge' => 'Turbo',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:flux-klein-4b' => [
+        'id' => 'pruna:flux-klein-4b',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'flux-klein-4b',
+        'name' => 'FLUX Klein 4B',
+        'provider' => 'Pruna AI',
+        'description' => 'Lightweight 4B Flux architecture delivering fast renders at high fidelity.',
+        'badge' => 'Balanced',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:qwen-image' => [
+        'id' => 'pruna:qwen-image',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'qwen-image',
+        'name' => 'Qwen Image',
+        'provider' => 'Pruna AI',
+        'description' => 'Strong semantic prompt alignment and clean text rendering via Qwen-Image.',
+        'badge' => 'Text',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:qwen-image-fast' => [
+        'id' => 'pruna:qwen-image-fast',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'qwen-image-fast',
+        'name' => 'Qwen Image Fast',
+        'provider' => 'Pruna AI',
+        'description' => 'Speed-optimized Qwen-Image variant for fast previews and text layouts.',
+        'badge' => 'Fast',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:wan-image-small' => [
+        'id' => 'pruna:wan-image-small',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'wan-image-small',
+        'name' => 'Wan Image Small',
+        'provider' => 'Pruna AI',
+        'description' => 'Ultra-lightweight model ideal for rapid prototyping and concept tests.',
+        'badge' => 'Rapid',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => false,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'stepsParamName' => 'steps',
+    ],
 ];
 
 function sendJson(int $status, array $payload): void
@@ -338,6 +514,15 @@ function loadPhpConfigFile(string $filePath): array
         $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
     }
 
+    $prunaApiKey = extractFirstString($sources, [
+        'pruna_api_key',
+        'PRUNA_API_KEY',
+        'prunaApiKey',
+    ]);
+    if ($prunaApiKey === '') {
+        $prunaApiKey = readEnvValue('PRUNA_API_KEY');
+    }
+
     $password = extractFirstString($sources, [
         'image_gen_password',
         'IMAGE_GEN_PASSWORD',
@@ -351,6 +536,7 @@ function loadPhpConfigFile(string $filePath): array
     return [
         'accountId' => $accountId,
         'apiToken' => $apiToken,
+        'prunaApiKey' => $prunaApiKey,
         'password' => $password,
         'error' => null,
     ];
@@ -398,20 +584,22 @@ function resolveCloudflareConfig(): array
 {
     $accountId = readEnvValue('CLOUDFLARE_ACCOUNT_ID');
     $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
+    $prunaApiKey = readEnvValue('PRUNA_API_KEY');
     $configPassword = readEnvValue('IMAGE_GEN_PASSWORD');
     $foundAnyFile = false;
     $foundFileName = null;
     $parseError = null;
 
-    if ($accountId === '' || $apiToken === '' || $configPassword === '') {
+    if ($accountId === '' || $apiToken === '' || $prunaApiKey === '' || $configPassword === '') {
         $accountId = $accountId !== '' ? $accountId : extractFirstString([], ['CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID']);
         $apiToken = $apiToken !== '' ? $apiToken : extractFirstString([], ['CLOUDFLARE_API_TOKEN', 'CF_API_TOKEN']);
+        $prunaApiKey = $prunaApiKey !== '' ? $prunaApiKey : extractFirstString([], ['PRUNA_API_KEY']);
         $configPassword = $configPassword !== '' ? $configPassword : extractFirstString([], ['IMAGE_GEN_PASSWORD']);
     }
 
-    if ($accountId === '' || $apiToken === '' || $configPassword === '') {
+    if ($accountId === '' || $apiToken === '' || $prunaApiKey === '' || $configPassword === '') {
         $dirs = getCandidateDirs();
-        $phpNames = ['cloudflare-config.php', 'cloudconfig.php', 'cloud-config.php', 'cloudflare.config.php'];
+        $phpNames = ['cloudflare-config.php', 'cloudconfig.php', 'cloud-config.php', 'cloudflare.config.php', 'pruna-config.php'];
 
         foreach ($dirs['aboveWebroot'] as $dir) {
             foreach ($phpNames as $fileName) {
@@ -429,16 +617,19 @@ function resolveCloudflareConfig(): array
                     if ($apiToken === '' && $parsed['apiToken'] !== '') {
                         $apiToken = $parsed['apiToken'];
                     }
+                    if ($prunaApiKey === '' && isset($parsed['prunaApiKey']) && $parsed['prunaApiKey'] !== '') {
+                        $prunaApiKey = $parsed['prunaApiKey'];
+                    }
                     if ($configPassword === '' && isset($parsed['password']) && $parsed['password'] !== '') {
                         $configPassword = $parsed['password'];
                     }
-                    if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
+                    if ($accountId !== '' && $apiToken !== '' && $prunaApiKey !== '' && $configPassword !== '') {
                         break 2;
                     }
                 }
             }
 
-            if ($accountId === '' || $apiToken === '' || $configPassword === '') {
+            if ($accountId === '' || $apiToken === '' || $prunaApiKey === '' || $configPassword === '') {
                 $envPath = $dir . DIRECTORY_SEPARATOR . '.env';
                 if (@is_file($envPath) && @is_readable($envPath)) {
                     $foundAnyFile = true;
@@ -450,17 +641,20 @@ function resolveCloudflareConfig(): array
                     if ($apiToken === '' && isset($parsedEnv['CLOUDFLARE_API_TOKEN'])) {
                         $apiToken = trim($parsedEnv['CLOUDFLARE_API_TOKEN']);
                     }
+                    if ($prunaApiKey === '' && isset($parsedEnv['PRUNA_API_KEY'])) {
+                        $prunaApiKey = trim($parsedEnv['PRUNA_API_KEY']);
+                    }
                     if ($configPassword === '' && isset($parsedEnv['IMAGE_GEN_PASSWORD'])) {
                         $configPassword = trim($parsedEnv['IMAGE_GEN_PASSWORD']);
                     }
-                    if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
+                    if ($accountId !== '' && $apiToken !== '' && $prunaApiKey !== '' && $configPassword !== '') {
                         break;
                     }
                 }
             }
         }
 
-        if ($accountId === '' || $apiToken === '' || $configPassword === '') {
+        if ($accountId === '' || $apiToken === '' || $prunaApiKey === '' || $configPassword === '') {
             foreach ($dirs['inWebroot'] as $dir) {
                 foreach ($phpNames as $fileName) {
                     $path = $dir . DIRECTORY_SEPARATOR . $fileName;
@@ -477,10 +671,13 @@ function resolveCloudflareConfig(): array
                         if ($apiToken === '' && $parsed['apiToken'] !== '') {
                             $apiToken = $parsed['apiToken'];
                         }
+                        if ($prunaApiKey === '' && isset($parsed['prunaApiKey']) && $parsed['prunaApiKey'] !== '') {
+                            $prunaApiKey = $parsed['prunaApiKey'];
+                        }
                         if ($configPassword === '' && isset($parsed['password']) && $parsed['password'] !== '') {
                             $configPassword = $parsed['password'];
                         }
-                        if ($accountId !== '' && $apiToken !== '' && $configPassword !== '') {
+                        if ($accountId !== '' && $apiToken !== '' && $prunaApiKey !== '' && $configPassword !== '') {
                             break 2;
                         }
                     }
@@ -489,36 +686,64 @@ function resolveCloudflareConfig(): array
         }
     }
 
+    $creds = null;
+    $hint = $parseError;
     if ($accountId === '' || $apiToken === '') {
-        $hint = $parseError;
         if ($hint === null) {
             $hint = $foundAnyFile
                 ? "Found {$foundFileName}, but it is missing account_id or api_token (use return ['account_id' => '...', 'api_token' => '...']; or define CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN)."
                 : 'No readable cloudflare-config.php or cloudconfig.php found above public_html or inside /imageblocks/ (and server env vars are not set).';
         }
-        return [
-            'creds' => null,
-            'password' => $configPassword,
-            'hint' => $hint,
-        ];
-    }
-
-    if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/', $accountId)) {
-        return [
-            'creds' => null,
-            'password' => $configPassword,
-            'hint' => 'CLOUDFLARE_ACCOUNT_ID format looks invalid (expected your 32-character Cloudflare Account ID without spaces or quotes).',
+    } elseif (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/', $accountId)) {
+        $hint = 'CLOUDFLARE_ACCOUNT_ID format looks invalid (expected your 32-character Cloudflare Account ID without spaces or quotes).';
+    } else {
+        $creds = [
+            'accountId' => $accountId,
+            'apiToken' => $apiToken,
         ];
     }
 
     return [
-        'creds' => [
-            'accountId' => $accountId,
-            'apiToken' => $apiToken,
-        ],
+        'creds' => $creds,
+        'prunaApiKey' => $prunaApiKey,
         'password' => $configPassword,
-        'hint' => null,
+        'hint' => $hint,
     ];
+}
+
+function validatePrunaUrl(string $rawUrl, string $requiredPrefix): ?string
+{
+    $parts = @parse_url($rawUrl);
+    if (!is_array($parts)) {
+        return null;
+    }
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    $path = (string) ($parts['path'] ?? '');
+    if ($scheme !== 'https' || $host !== 'api.pruna.ai') {
+        return null;
+    }
+    if (isset($parts['user']) || isset($parts['pass'])) {
+        return null;
+    }
+    if (strpos($path, $requiredPrefix) !== 0) {
+        return null;
+    }
+    return $rawUrl;
+}
+
+function detectImageMimeFromBytes(string $bytes): string
+{
+    if (strlen($bytes) >= 3 && substr($bytes, 0, 3) === "\xFF\xD8\xFF") {
+        return 'image/jpeg';
+    }
+    if (strlen($bytes) >= 8 && substr($bytes, 0, 8) === "\x89PNG\r\n\x1A\n") {
+        return 'image/png';
+    }
+    if (strlen($bytes) >= 12 && substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') {
+        return 'image/webp';
+    }
+    return 'image/png';
 }
 
 function clampInt($value, int $min, int $max, int $fallback): int
@@ -956,8 +1181,26 @@ if ($method === 'POST' && $action === 'unlock') {
 
 if ($method === 'GET' && ($action === 'models' || $action === '')) {
     $resolved = resolveCloudflareConfig();
+    $cfConfigured = $resolved['creds'] !== null;
+    $prunaConfigured = isset($resolved['prunaApiKey']) && $resolved['prunaApiKey'] !== '';
     $payload = [
-        'configured' => $resolved['creds'] !== null,
+        'configured' => $cfConfigured || $prunaConfigured,
+        'providers' => [
+            'cloudflare' => array_filter([
+                'configured' => $cfConfigured,
+                'configHint' => $cfConfigured ? null : $resolved['hint'],
+            ], static function ($v): bool {
+                return $v !== null;
+            }),
+            'pruna' => array_filter([
+                'configured' => $prunaConfigured,
+                'configHint' => $prunaConfigured
+                    ? null
+                    : "Add 'pruna_api_key' => '...' to cloudconfig.php / pruna-config.php or set PRUNA_API_KEY in server env.",
+            ], static function ($v): bool {
+                return $v !== null;
+            }),
+        ],
         'models' => array_values($MODEL_CATALOG),
         'hasPassword' => isImageGenPasswordConfigured($resolved),
         'runtime' => 'php',
@@ -1035,13 +1278,6 @@ if (!function_exists('curl_init')) {
 }
 
 $resolved = resolveCloudflareConfig();
-$creds = $resolved['creds'];
-if ($creds === null) {
-    sendJson(503, [
-        'error' => $resolved['hint'] ?: 'Cloudflare Workers AI is not configured on this PHP server.',
-        'code' => 'NOT_CONFIGURED',
-    ]);
-}
 
 $contentLength = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
 if ($contentLength > MAX_REQUEST_BYTES) {
@@ -1060,9 +1296,10 @@ if (!is_array($rawBody)) {
 
 $model = $rawBody['model'] ?? null;
 if (!is_string($model) || !isset($MODEL_CATALOG[$model])) {
-    sendJson(400, ['error' => 'Selected model is not in the supported Cloudflare Workers AI catalog.']);
+    sendJson(400, ['error' => 'Selected model is not in the supported image model catalog.']);
 }
 $modelDef = $MODEL_CATALOG[$model];
+$isPruna = isset($modelDef['apiProvider']) && $modelDef['apiProvider'] === 'pruna';
 
 $prompt = $rawBody['prompt'] ?? null;
 if (!is_string($prompt)) {
@@ -1100,6 +1337,214 @@ if (isset($rawBody['seed']) && $rawBody['seed'] !== '' && $rawBody['seed'] !== n
         sendJson(400, ['error' => 'Seed must be an integer between 0 and 4294967295.']);
     }
     $safeSeed = $seedInt;
+}
+
+if ($isPruna) {
+    $prunaApiKey = (string) ($resolved['prunaApiKey'] ?? '');
+    if ($prunaApiKey === '') {
+        sendJson(503, [
+            'error' => "Pruna AI is not configured. Add 'pruna_api_key' => '...' to cloudconfig.php / pruna-config.php or set PRUNA_API_KEY in server env.",
+            'code' => 'NOT_CONFIGURED',
+        ]);
+    }
+    $apiModel = (string) ($modelDef['apiModel'] ?? '');
+    if ($apiModel === '' || !preg_match('/^[a-z0-9-]+$/', $apiModel)) {
+        sendJson(400, ['error' => 'Invalid Pruna AI model identifier.']);
+    }
+
+    $standardRatios = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
+    $rawRatio = isset($rawBody['aspectRatio']) && is_string($rawBody['aspectRatio']) ? trim($rawBody['aspectRatio']) : '';
+    $inputPayload = ['prompt' => $cleanPrompt];
+    if (in_array($rawRatio, $standardRatios, true)) {
+        $inputPayload['aspect_ratio'] = $rawRatio;
+    } elseif (!empty($modelDef['supportsCustomDimensions'])) {
+        $inputPayload['aspect_ratio'] = 'custom';
+        $inputPayload['width'] = $safeWidth;
+        $inputPayload['height'] = $safeHeight;
+    } else {
+        $inputPayload['aspect_ratio'] = '1:1';
+    }
+    if (!empty($modelDef['supportsSeed']) && $safeSeed !== null) {
+        $inputPayload['seed'] = $safeSeed;
+    }
+
+    $startedAt = microtime(true);
+    $deadline = $startedAt + REQUEST_TIMEOUT_SECONDS;
+    $reqJson = json_encode(['input' => $inputPayload], JSON_UNESCAPED_SLASHES);
+    if (!is_string($reqJson)) {
+        sendJson(400, ['error' => 'Failed to encode Pruna AI request.']);
+    }
+
+    $ch = curl_init('https://api.pruna.ai/v1/predictions');
+    if ($ch === false) {
+        sendJson(500, ['error' => 'Failed to initialize HTTP client.']);
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $reqJson,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'apikey: ' . $prunaApiKey,
+            'Model: ' . $apiModel,
+            'Try-Sync: true',
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => REQUEST_TIMEOUT_SECONDS,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $rawResp = curl_exec($ch);
+    $curlErrno = curl_errno($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($rawResp === false || !is_string($rawResp)) {
+        if ($curlErrno === CURLE_OPERATION_TIMEDOUT) {
+            sendJson(504, ['error' => 'Image generation timed out waiting for Pruna AI.']);
+        }
+        sendJson(502, ['error' => 'Failed to connect to Pruna AI.']);
+    }
+
+    $prunaJson = json_decode($rawResp, true);
+    if (!is_array($prunaJson)) {
+        $prunaJson = [];
+    }
+
+    if ($httpCode < 200 || $httpCode >= 300) {
+        $msg = (isset($prunaJson['error']) && is_string($prunaJson['error']) && trim($prunaJson['error']) !== '')
+            ? substr(trim($prunaJson['error']), 0, 300)
+            : ((isset($prunaJson['message']) && is_string($prunaJson['message']) && trim($prunaJson['message']) !== '')
+                ? substr(trim($prunaJson['message']), 0, 300)
+                : "Pruna AI returned HTTP {$httpCode}.");
+        $outStatus = ($httpCode >= 400 && $httpCode < 600) ? $httpCode : 502;
+        sendJson($outStatus, ['error' => $msg]);
+    }
+
+    $current = $prunaJson;
+    while (empty($current['generation_url']) && (($current['status'] ?? '') !== 'failed') && (($current['status'] ?? '') !== 'canceled')) {
+        $pollCandidate = '';
+        if (isset($current['get_url']) && is_string($current['get_url']) && $current['get_url'] !== '') {
+            $pollCandidate = $current['get_url'];
+        } elseif (isset($current['id']) && is_string($current['id']) && preg_match('/^[a-zA-Z0-9_-]{4,80}$/', $current['id'])) {
+            $pollCandidate = 'https://api.pruna.ai/v1/predictions/status/' . rawurlencode($current['id']);
+        }
+        $safePollUrl = validatePrunaUrl($pollCandidate, '/v1/predictions/status/');
+        if ($safePollUrl === null) {
+            break;
+        }
+        if (microtime(true) + 1.2 >= $deadline) {
+            sendJson(504, ['error' => 'Image generation timed out waiting for Pruna AI.']);
+        }
+        usleep(1200000);
+        $pch = curl_init($safePollUrl);
+        if ($pch === false) {
+            sendJson(500, ['error' => 'Failed to initialize status poll client.']);
+        }
+        curl_setopt_array($pch, [
+            CURLOPT_HTTPGET => true,
+            CURLOPT_HTTPHEADER => ['apikey: ' . $prunaApiKey],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ]);
+        $pRaw = curl_exec($pch);
+        $pCode = (int) curl_getinfo($pch, CURLINFO_HTTP_CODE);
+        curl_close($pch);
+        if ($pRaw === false || !is_string($pRaw) || $pCode < 200 || $pCode >= 300) {
+            sendJson(502, ['error' => "Pruna AI status check failed (HTTP {$pCode})."]);
+        }
+        $decodedPoll = json_decode($pRaw, true);
+        $current = is_array($decodedPoll) ? $decodedPoll : [];
+    }
+
+    $finalStatus = (string) ($current['status'] ?? '');
+    if ($finalStatus === 'failed' || $finalStatus === 'canceled') {
+        $errMsg = (isset($current['error']) && is_string($current['error']) && trim($current['error']) !== '')
+            ? substr(trim($current['error']), 0, 300)
+            : "Pruna AI generation {$finalStatus}.";
+        sendJson(502, ['error' => $errMsg]);
+    }
+
+    $rawDelivery = isset($current['generation_url']) && is_string($current['generation_url']) ? $current['generation_url'] : '';
+    $safeDeliveryUrl = validatePrunaUrl($rawDelivery, '/v1/predictions/delivery/');
+    if ($safeDeliveryUrl === null) {
+        sendJson(502, ['error' => 'Pruna AI did not return a valid image delivery URL.']);
+    }
+
+    $imgBytes = '';
+    $imgSizeExceeded = false;
+    $ich = curl_init($safeDeliveryUrl);
+    if ($ich === false) {
+        sendJson(500, ['error' => 'Failed to initialize image download client.']);
+    }
+    curl_setopt_array($ich, [
+        CURLOPT_HTTPGET => true,
+        CURLOPT_HTTPHEADER => ['apikey: ' . $prunaApiKey],
+        CURLOPT_RETURNTRANSFER => false,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_WRITEFUNCTION => function ($h, string $chunk) use (&$imgBytes, &$imgSizeExceeded): int {
+            $len = strlen($chunk);
+            if (strlen($imgBytes) + $len > MAX_RESPONSE_BYTES) {
+                $imgSizeExceeded = true;
+                return 0;
+            }
+            $imgBytes .= $chunk;
+            return $len;
+        },
+    ]);
+    $iOk = curl_exec($ich);
+    $iCode = (int) curl_getinfo($ich, CURLINFO_HTTP_CODE);
+    $iMimeHeader = (string) (curl_getinfo($ich, CURLINFO_CONTENT_TYPE) ?: '');
+    curl_close($ich);
+
+    if ($imgSizeExceeded || $iOk === false || $iCode < 200 || $iCode >= 300 || $imgBytes === '') {
+        sendJson(502, ['error' => 'Failed to download generated image from Pruna AI.']);
+    }
+
+    $mime = sanitizeImageMime($iMimeHeader) ?? detectImageMimeFromBytes($imgBytes);
+    $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+    $savedItem = saveImageToGallery($imgBytes, $mime, [
+        'prompt' => $cleanPrompt,
+        'negativePrompt' => $cleanNegativePrompt,
+        'model' => $modelDef['id'],
+        'modelName' => $modelDef['name'],
+        'width' => $safeWidth,
+        'height' => $safeHeight,
+        'seed' => $safeSeed,
+        'durationMs' => $durationMs,
+    ]);
+    $resPayload = [
+        'imageUrl' => "data:{$mime};base64," . base64_encode($imgBytes),
+        'model' => $modelDef['id'],
+        'modelName' => $modelDef['name'],
+        'width' => $safeWidth,
+        'height' => $safeHeight,
+        'durationMs' => $durationMs,
+    ];
+    if ($safeSeed !== null) {
+        $resPayload['seed'] = $safeSeed;
+    }
+    if ($savedItem !== null) {
+        $resPayload['galleryItem'] = $savedItem;
+    }
+    sendJson(200, $resPayload);
+}
+
+$creds = $resolved['creds'];
+if ($creds === null) {
+    sendJson(503, [
+        'error' => $resolved['hint'] ?: 'Cloudflare Workers AI is not configured on this PHP server.',
+        'code' => 'NOT_CONFIGURED',
+    ]);
 }
 
 $requestHeaders = [

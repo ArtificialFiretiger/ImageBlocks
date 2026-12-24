@@ -17,9 +17,11 @@ import { PromptBlock, BlockFormData, ViewMode, type GeneratedImage, type Gallery
 import { getBlocks, saveBlock, saveBlocksBatch, updateBlock, deleteBlock, exportData, importData } from './services/storage';
 import { ALL_DEFAULT_BLOCKS, DEFAULT_CORE_PACK_BLOCKS } from './services/defaults';
 import {
-  CLOUDFLARE_IMAGE_MODELS,
+  ALL_IMAGE_MODELS,
+  CLOUDFLARE_RESOLUTION_PRESETS,
   DEFAULT_CLOUDFLARE_MODEL_ID,
   type CloudflareImageModel,
+  type ImageProviderId,
 } from './data/cloudflareModels';
 import {
   fetchCloudflareModels,
@@ -30,6 +32,7 @@ import {
   setupImageGenPassword,
   unlockImageGen,
   clearImageGenSessionToken,
+  type ProviderConfigStatus,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
 import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock } from 'lucide-react';
@@ -53,12 +56,15 @@ const App: React.FC = () => {
   const [hasImageGenPassword, setHasImageGenPassword] = useState(true);
   const [isGateModalOpen, setIsGateModalOpen] = useState(false);
 
-  // Cloudflare Workers AI shared state
-  const [cfModels, setCfModels] = useState<CloudflareImageModel[]>(CLOUDFLARE_IMAGE_MODELS);
+  // Image generation providers shared state (Cloudflare Workers AI + Pruna AI)
+  const [cfModels, setCfModels] = useState<CloudflareImageModel[]>(ALL_IMAGE_MODELS);
   const [cfConfigured, setCfConfigured] = useState<boolean | null>(null);
   const [cfConfigHint, setCfConfigHint] = useState<string | undefined>(undefined);
+  const [providerStatuses, setProviderStatuses] = useState<
+    Partial<Record<ImageProviderId, ProviderConfigStatus>> | undefined
+  >(undefined);
   const [cfSettings, setCfSettings] = useState<CloudflareGenerationSettings>(() => {
-    const firstModel = CLOUDFLARE_IMAGE_MODELS[0];
+    const firstModel = ALL_IMAGE_MODELS[0];
     return {
       selectedModelId: DEFAULT_CLOUDFLARE_MODEL_ID,
       width: 1024,
@@ -121,6 +127,7 @@ const App: React.FC = () => {
       setCfModels(data.models);
       setCfConfigured(data.configured);
       setCfConfigHint(data.configHint);
+      setProviderStatuses(data.providers);
       await loadFolderGallery();
     },
     [loadFolderGallery]
@@ -167,12 +174,16 @@ const App: React.FC = () => {
     setGenerationError(null);
     try {
       const parsedSeed = cfSettings.seed.trim() !== '' ? Number(cfSettings.seed) : undefined;
+      const matchedPreset = CLOUDFLARE_RESOLUTION_PRESETS.find(
+        (p) => p.width === cfSettings.width && p.height === cfSettings.height
+      );
       const result = await generateCloudflareImage({
         model: cfSettings.selectedModelId,
         prompt: cleanPrompt,
         negativePrompt: cfSettings.negativePrompt.trim() || undefined,
         width: cfSettings.width,
         height: cfSettings.height,
+        aspectRatio: matchedPreset?.ratio,
         steps: cfSettings.steps,
         guidance: cfSettings.guidance,
         seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
@@ -437,7 +448,7 @@ const App: React.FC = () => {
                         : 'text-sky-400/90 hover:text-white bg-sky-950/30 hover:bg-sky-900/40 border border-sky-500/20'
                     }`}
                   >
-                    <Cloud size={14} /> Cloudflare AI Models
+                    <Cloud size={14} /> AI Image Models
                   </button>
                   <button
                     onClick={handleDisableImageGen}
@@ -492,6 +503,7 @@ const App: React.FC = () => {
             cloudflareModels={cfModels}
             cloudflareConfigured={cfConfigured}
             cloudflareConfigHint={cfConfigHint}
+            providerStatuses={providerStatuses}
             cloudflareSettings={cfSettings}
             onSelectCloudflareModel={handleSelectCloudflareModel}
             onUpdateCloudflareSettings={handleUpdateCloudflareSettings}
@@ -512,6 +524,7 @@ const App: React.FC = () => {
             models={cfModels}
             configured={cfConfigured}
             configHint={cfConfigHint}
+            providerStatuses={providerStatuses}
             settings={cfSettings}
             onSelectModel={handleSelectCloudflareModel}
             onUpdateSettings={handleUpdateCloudflareSettings}

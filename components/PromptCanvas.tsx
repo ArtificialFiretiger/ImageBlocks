@@ -3,7 +3,8 @@ import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus, 
 import { getHistory, clearHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts } from '../services/storage';
 import { SavedPrompt, type GeneratedImage } from '../types';
 import { formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
-import { type CloudflareImageModel } from '../data/cloudflareModels';
+import { type CloudflareImageModel, type ImageProviderId } from '../data/cloudflareModels';
+import { type ProviderConfigStatus } from '../services/cloudflare';
 import { CloudflareQuickBar, type CloudflareGenerationSettings } from './CloudflareQuickBar';
 
 interface PromptCanvasProps {
@@ -18,6 +19,7 @@ interface PromptCanvasProps {
   cloudflareModels?: CloudflareImageModel[];
   cloudflareConfigured?: boolean | null;
   cloudflareConfigHint?: string;
+  providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   cloudflareSettings?: CloudflareGenerationSettings;
   onSelectCloudflareModel?: (modelId: string) => void;
   onUpdateCloudflareSettings?: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -41,6 +43,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   cloudflareModels,
   cloudflareConfigured = null,
   cloudflareConfigHint,
+  providerStatuses,
   cloudflareSettings,
   onSelectCloudflareModel,
   onUpdateCloudflareSettings,
@@ -294,6 +297,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 models={cloudflareModels}
                 configured={cloudflareConfigured}
                 configHint={cloudflareConfigHint}
+                providerStatuses={providerStatuses}
                 settings={cloudflareSettings}
                 onSelectModel={onSelectCloudflareModel}
                 onUpdateSettings={onUpdateCloudflareSettings}

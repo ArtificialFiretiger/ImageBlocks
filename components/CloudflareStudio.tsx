@@ -17,9 +17,10 @@ import {
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
   type CloudflareImageModel,
+  type ImageProviderId,
 } from '../data/cloudflareModels';
 import { type GeneratedImage } from '../types';
-import { downloadDataUrlImage } from '../services/cloudflare';
+import { downloadDataUrlImage, type ProviderConfigStatus } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 import { type CloudflareGenerationSettings } from './CloudflareQuickBar';
 
@@ -29,6 +30,7 @@ interface CloudflareStudioProps {
   models: CloudflareImageModel[];
   configured: boolean | null;
   configHint?: string;
+  providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -47,6 +49,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   models,
   configured,
   configHint,
+  providerStatuses,
   settings,
   onSelectModel,
   onUpdateSettings,
@@ -59,7 +62,22 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   onOpenFolderGallery,
 }) => {
   const [copiedKey, setCopiedKey] = useState<number | null>(null);
+  const [providerFilter, setProviderFilter] = useState<'all' | ImageProviderId>('all');
+
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
+  const selectedProviderId: ImageProviderId =
+    selectedModel?.apiProvider === 'pruna' ? 'pruna' : 'cloudflare';
+  const activeProviderStatus = providerStatuses?.[selectedProviderId];
+  const activeProviderConfigured =
+    activeProviderStatus !== undefined ? activeProviderStatus.configured : configured;
+  const activeProviderHint =
+    activeProviderStatus?.configHint || (selectedProviderId === 'cloudflare' ? configHint : undefined);
+
+  const visibleModels =
+    providerFilter === 'all'
+      ? models
+      : models.filter((m) => (m.apiProvider === 'pruna' ? 'pruna' : 'cloudflare') === providerFilter);
+
   const canGenerate = Boolean(prompt.trim()) && !isGenerating;
   const activePreset =
     CLOUDFLARE_RESOLUTION_PRESETS.find(
@@ -81,10 +99,10 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
           <div>
             <h1 className="text-2xl font-bold text-white flex items-center gap-3">
               <Cloud className="text-sky-400" size={28} />
-              Cloudflare Workers AI Studio
+              AI Image Model Studio
             </h1>
             <p className="text-slate-400 text-sm mt-1">
-              Select a Workers AI image model, tune generation controls, and render directly from your prompt.
+              Choose between Cloudflare Workers AI and Pruna AI text-to-image models, pick an aspect ratio, and render directly from your prompt.
             </p>
           </div>
           {onOpenFolderGallery && (
@@ -99,19 +117,29 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
           )}
         </div>
 
-        {configured === false && (
+        {activeProviderConfigured === false && (
           <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-sm">
             <Info size={18} className="shrink-0 mt-0.5 text-amber-400" />
             <div className="space-y-1">
-              <p className="font-semibold text-amber-100">Cloudflare credentials needed on the server</p>
+              <p className="font-semibold text-amber-100">
+                {selectedProviderId === 'pruna'
+                  ? 'Pruna AI API key needed on the server'
+                  : 'Cloudflare credentials needed on the server'}
+              </p>
               <p className="text-xs leading-relaxed text-amber-200/90">
-                {configHint || (
-                  <>
-                    Set <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
-                    <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets), or place{' '}
-                    <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span> above <span className="font-mono text-amber-100">public_html</span> (or inside the app folder if parent access is restricted).
-                  </>
-                )}
+                {activeProviderHint ||
+                  (selectedProviderId === 'pruna' ? (
+                    <>
+                      Set <span className="font-mono text-amber-100">PRUNA_API_KEY</span> in server environment variables (Settings → Secrets), or add{' '}
+                      <span className="font-mono text-amber-100">pruna_api_key</span> to <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">pruna-config.php</span>.
+                    </>
+                  ) : (
+                    <>
+                      Set <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+                      <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets), or place{' '}
+                      <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span> above <span className="font-mono text-amber-100">public_html</span> (or inside the app folder if parent access is restricted).
+                    </>
+                  ))}
               </p>
             </div>
           </div>
@@ -120,19 +148,40 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Model Selection Grid */}
           <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Choose Image Model ({models.length})
+                Choose Image Model ({visibleModels.length})
               </h2>
-              {selectedModel && (
-                <span className="text-[11px] font-mono text-sky-400 truncate max-w-[260px]">
-                  {selectedModel.id}
-                </span>
-              )}
+              <div
+                className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg"
+                role="group"
+                aria-label="Filter models by provider"
+              >
+                {(
+                  [
+                    ['all', 'All Providers'],
+                    ['cloudflare', 'Cloudflare'],
+                    ['pruna', 'Pruna AI'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setProviderFilter(id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      providerFilter === id
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {models.map((model) => {
+              {visibleModels.map((model) => {
                 const isSelected = model.id === selectedModel?.id;
                 return (
                   <button
@@ -214,17 +263,22 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                     {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => {
                       const isSelected =
                         settings.width === preset.width && settings.height === preset.height;
+                      const supportedByModel =
+                        selectedModel.supportsDimensions &&
+                        (!selectedModel.supportedAspectRatios ||
+                          selectedModel.supportsCustomDimensions ||
+                          selectedModel.supportedAspectRatios.includes(preset.ratio));
                       return (
                         <button
                           key={preset.id}
                           type="button"
-                          disabled={!selectedModel.supportsDimensions}
+                          disabled={!supportedByModel}
                           onClick={() =>
                             onUpdateSettings({ width: preset.width, height: preset.height })
                           }
                           aria-pressed={isSelected}
                           className={`px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center gap-2 ${
-                            !selectedModel.supportsDimensions
+                            !supportedByModel
                               ? isSelected
                                 ? 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
                                 : 'bg-slate-950/60 border-slate-800/80 text-slate-600 cursor-not-allowed'
@@ -236,7 +290,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                           <span
                             aria-hidden="true"
                             className={`inline-block shrink-0 rounded-[2px] border ${preset.boxClass} ${
-                              isSelected && selectedModel.supportsDimensions
+                              isSelected && supportedByModel
                                 ? 'border-sky-300 bg-sky-400/20'
                                 : 'border-current opacity-60'
                             }`}

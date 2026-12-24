@@ -1,9 +1,12 @@
 export type CloudflareInputFormat = 'json' | 'multipart';
+export type ImageProviderId = 'cloudflare' | 'pruna';
 
 export interface CloudflareImageModel {
   id: string;
   name: string;
   provider: string;
+  apiProvider?: ImageProviderId;
+  apiModel?: string;
   description: string;
   badge: string;
   inputFormat: CloudflareInputFormat;
@@ -16,6 +19,8 @@ export interface CloudflareImageModel {
   supportsNegativePrompt: boolean;
   supportsSeed: boolean;
   supportsDimensions: boolean;
+  supportsCustomDimensions?: boolean;
+  supportedAspectRatios?: string[];
   stepsParamName: 'steps' | 'num_steps';
 }
 
@@ -206,8 +211,194 @@ export const CLOUDFLARE_IMAGE_MODELS: CloudflareImageModel[] = [
   },
 ];
 
+const PRUNA_STANDARD_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
+
+export const PRUNA_IMAGE_MODELS: CloudflareImageModel[] = [
+  {
+    id: 'pruna:p-image',
+    apiProvider: 'pruna',
+    apiModel: 'p-image',
+    name: 'P-Image',
+    provider: 'Pruna AI',
+    description: 'Ultra-fast flagship text-to-image model supporting preset and custom ratios.',
+    badge: 'Fast',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: true,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:p-image-2',
+    apiProvider: 'pruna',
+    apiModel: 'p-image-2',
+    name: 'P-Image 2',
+    provider: 'Pruna AI',
+    description: 'Next-generation Pruna model tuned for high visual fidelity and lighting.',
+    badge: 'Quality',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:p-image-ideogram',
+    apiProvider: 'pruna',
+    apiModel: 'p-image-ideogram',
+    name: 'P-Image Ideogram',
+    provider: 'Pruna AI',
+    description: 'Pruna × Ideogram pipeline specialized for crisp typography and layout design.',
+    badge: 'Typography',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:z-image-turbo',
+    apiProvider: 'pruna',
+    apiModel: 'z-image-turbo',
+    name: 'Z-Image Turbo',
+    provider: 'Pruna AI',
+    description: 'Accelerated 6B text-to-image model built for rapid creative iterations.',
+    badge: 'Turbo',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:flux-klein-4b',
+    apiProvider: 'pruna',
+    apiModel: 'flux-klein-4b',
+    name: 'FLUX Klein 4B',
+    provider: 'Pruna AI',
+    description: 'Lightweight 4B Flux architecture delivering fast renders at high fidelity.',
+    badge: 'Balanced',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:qwen-image',
+    apiProvider: 'pruna',
+    apiModel: 'qwen-image',
+    name: 'Qwen Image',
+    provider: 'Pruna AI',
+    description: 'Strong semantic prompt alignment and clean text rendering via Qwen-Image.',
+    badge: 'Text',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:qwen-image-fast',
+    apiProvider: 'pruna',
+    apiModel: 'qwen-image-fast',
+    name: 'Qwen Image Fast',
+    provider: 'Pruna AI',
+    description: 'Speed-optimized Qwen-Image variant for fast previews and text layouts.',
+    badge: 'Fast',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:wan-image-small',
+    apiProvider: 'pruna',
+    apiModel: 'wan-image-small',
+    name: 'Wan Image Small',
+    provider: 'Pruna AI',
+    description: 'Ultra-lightweight model ideal for rapid prototyping and concept tests.',
+    badge: 'Rapid',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: false,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    stepsParamName: 'steps',
+  },
+];
+
+export const ALL_IMAGE_MODELS: CloudflareImageModel[] = [
+  ...CLOUDFLARE_IMAGE_MODELS.map((m) => ({ ...m, apiProvider: 'cloudflare' as const })),
+  ...PRUNA_IMAGE_MODELS,
+];
+
 export const DEFAULT_CLOUDFLARE_MODEL_ID = CLOUDFLARE_IMAGE_MODELS[0].id;
 
 export const CLOUDFLARE_MODEL_MAP: Record<string, CloudflareImageModel> = Object.fromEntries(
-  CLOUDFLARE_IMAGE_MODELS.map((model) => [model.id, model])
+  ALL_IMAGE_MODELS.map((model) => [model.id, model])
 );

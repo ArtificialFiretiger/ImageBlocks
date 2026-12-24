@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response } from 'express';
 import {
-  CLOUDFLARE_IMAGE_MODELS,
+  ALL_IMAGE_MODELS,
   CLOUDFLARE_MODEL_MAP,
   type CloudflareImageModel,
 } from './data/cloudflareModels.ts';
@@ -294,6 +294,44 @@ function getCloudflareCredentials(): { accountId: string; apiToken: string } | n
   return { accountId, apiToken };
 }
 
+function getPrunaApiKey(): string | null {
+  const key = (process.env.PRUNA_API_KEY || '').trim();
+  return key.length > 0 ? key : null;
+}
+
+const PRUNA_ALLOWED_HOST = 'api.pruna.ai';
+const PRUNA_STANDARD_ASPECT_RATIOS = new Set(['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']);
+
+function validatePrunaUrl(rawUrl: string, requiredPathPrefix: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.hostname.toLowerCase() !== PRUNA_ALLOWED_HOST) return null;
+    if (parsed.username || parsed.password) return null;
+    if (!parsed.pathname.startsWith(requiredPathPrefix)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function detectImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return 'image/png';
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return 'image/png';
+}
+
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -424,10 +462,25 @@ cloudflareRouter.post('/auth/unlock', (req: Request, res: Response) => {
 });
 
 cloudflareRouter.get('/models', (_req: Request, res: Response) => {
-  const configured = Boolean(getCloudflareCredentials());
+  const cfConfigured = Boolean(getCloudflareCredentials());
+  const prunaConfigured = Boolean(getPrunaApiKey());
   res.json({
-    configured,
-    models: CLOUDFLARE_IMAGE_MODELS,
+    configured: cfConfigured || prunaConfigured,
+    providers: {
+      cloudflare: {
+        configured: cfConfigured,
+        configHint: cfConfigured
+          ? undefined
+          : 'Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server environment variables (Settings → Secrets).',
+      },
+      pruna: {
+        configured: prunaConfigured,
+        configHint: prunaConfigured
+          ? undefined
+          : 'Set PRUNA_API_KEY in server environment variables (Settings → Secrets).',
+      },
+    },
+    models: ALL_IMAGE_MODELS,
     hasPassword: isImageGenPasswordConfigured(),
   });
 });
@@ -493,15 +546,6 @@ cloudflareRouter.delete('/gallery/:filename', (req: Request, res: Response) => {
 
 cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
   if (!requireImageGenAuth(req, res)) return;
-  const creds = getCloudflareCredentials();
-  if (!creds) {
-    res.status(503).json({
-      error:
-        'Cloudflare Workers AI is not configured. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server environment variables (Settings → Secrets).',
-      code: 'NOT_CONFIGURED',
-    });
-    return;
-  }
 
   const rawBody = req.body;
   if (!rawBody || typeof rawBody !== 'object') {
@@ -509,15 +553,16 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     return;
   }
 
-  const { model, prompt, negativePrompt, width, height, steps, guidance, seed } =
+  const { model, prompt, negativePrompt, width, height, aspectRatio, steps, guidance, seed } =
     rawBody as Record<string, unknown>;
 
   if (typeof model !== 'string' || !Object.prototype.hasOwnProperty.call(CLOUDFLARE_MODEL_MAP, model)) {
-    res.status(400).json({ error: 'Selected model is not in the supported Cloudflare Workers AI catalog.' });
+    res.status(400).json({ error: 'Selected model is not in the supported image model catalog.' });
     return;
   }
 
   const modelDef = CLOUDFLARE_MODEL_MAP[model];
+  const isPruna = modelDef.apiProvider === 'pruna';
 
   if (typeof prompt !== 'string') {
     res.status(400).json({ error: 'Prompt must be a text string.' });
@@ -553,6 +598,187 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
       return;
     }
     safeSeed = parsedSeed;
+  }
+
+  if (isPruna) {
+    const prunaApiKey = getPrunaApiKey();
+    if (!prunaApiKey) {
+      res.status(503).json({
+        error: 'Pruna AI is not configured. Set PRUNA_API_KEY in server environment variables (Settings → Secrets).',
+        code: 'NOT_CONFIGURED',
+      });
+      return;
+    }
+    if (!modelDef.apiModel || !/^[a-z0-9-]+$/.test(modelDef.apiModel)) {
+      res.status(400).json({ error: 'Invalid Pruna AI model identifier.' });
+      return;
+    }
+
+    const inputPayload: Record<string, unknown> = { prompt: cleanPrompt };
+    const normalizedRatio = typeof aspectRatio === 'string' ? aspectRatio.trim() : '';
+    if (PRUNA_STANDARD_ASPECT_RATIOS.has(normalizedRatio)) {
+      inputPayload.aspect_ratio = normalizedRatio;
+    } else if (modelDef.supportsCustomDimensions) {
+      inputPayload.aspect_ratio = 'custom';
+      inputPayload.width = safeWidth;
+      inputPayload.height = safeHeight;
+    } else {
+      inputPayload.aspect_ratio = '1:1';
+    }
+    if (modelDef.supportsSeed && safeSeed !== undefined) {
+      inputPayload.seed = safeSeed;
+    }
+
+    const controller = new AbortController();
+    const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const startedAt = Date.now();
+
+    try {
+      const prunaResp = await fetch('https://api.pruna.ai/v1/predictions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: prunaApiKey,
+          Model: modelDef.apiModel,
+          'Try-Sync': 'true',
+        },
+        body: JSON.stringify({ input: inputPayload }),
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+
+      const prunaJson = (await prunaResp.json().catch(() => ({}))) as {
+        id?: string;
+        status?: string;
+        generation_url?: string;
+        get_url?: string;
+        error?: string;
+        message?: string;
+      };
+
+      if (!prunaResp.ok) {
+        const msg =
+          (typeof prunaJson.error === 'string' && prunaJson.error.trim()) ||
+          (typeof prunaJson.message === 'string' && prunaJson.message.trim()) ||
+          `Pruna AI returned HTTP ${prunaResp.status}.`;
+        res.status(prunaResp.status >= 400 && prunaResp.status < 600 ? prunaResp.status : 502).json({
+          error: msg.slice(0, 300),
+        });
+        return;
+      }
+
+      let current = prunaJson;
+      while (!current.generation_url && current.status !== 'failed' && current.status !== 'canceled') {
+        const pollCandidate =
+          typeof current.get_url === 'string' && current.get_url
+            ? current.get_url
+            : typeof current.id === 'string' && /^[a-zA-Z0-9_-]{4,80}$/.test(current.id)
+              ? `https://api.pruna.ai/v1/predictions/status/${encodeURIComponent(current.id)}`
+              : '';
+        const safePollUrl = validatePrunaUrl(pollCandidate, '/v1/predictions/status/');
+        if (!safePollUrl) break;
+        if (Date.now() + 1200 >= deadline) {
+          res.status(504).json({ error: 'Image generation timed out waiting for Pruna AI.' });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        const pollResp = await fetch(safePollUrl.toString(), {
+          method: 'GET',
+          headers: { apikey: prunaApiKey },
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+        if (!pollResp.ok) {
+          res.status(502).json({ error: `Pruna AI status check failed (HTTP ${pollResp.status}).` });
+          return;
+        }
+        current = (await pollResp.json().catch(() => ({}))) as typeof current;
+        if (current.status === 'succeeded' && current.generation_url) break;
+      }
+
+      if (current.status === 'failed' || current.status === 'canceled') {
+        const errMsg =
+          typeof current.error === 'string' && current.error.trim()
+            ? current.error.trim().slice(0, 300)
+            : `Pruna AI generation ${current.status}.`;
+        res.status(502).json({ error: errMsg });
+        return;
+      }
+
+      const rawDelivery = typeof current.generation_url === 'string' ? current.generation_url : '';
+      const safeDeliveryUrl = validatePrunaUrl(rawDelivery, '/v1/predictions/delivery/');
+      if (!safeDeliveryUrl) {
+        res.status(502).json({ error: 'Pruna AI did not return a valid image delivery URL.' });
+        return;
+      }
+
+      const imgResp = await fetch(safeDeliveryUrl.toString(), {
+        method: 'GET',
+        headers: { apikey: prunaApiKey },
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (!imgResp.ok) {
+        res.status(502).json({ error: `Failed to download image from Pruna AI (HTTP ${imgResp.status}).` });
+        return;
+      }
+
+      const arrayBuf = await imgResp.arrayBuffer();
+      if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_RESPONSE_BYTES) {
+        res.status(502).json({ error: 'Received invalid or oversized image from Pruna AI.' });
+        return;
+      }
+
+      const imgBuffer = Buffer.from(arrayBuf);
+      const mime = sanitizeImageMime(imgResp.headers.get('content-type') || '') || detectImageMimeFromBuffer(imgBuffer);
+      const durationMs = Date.now() - startedAt;
+      const saved = saveImageToGallery(imgBuffer, mime, {
+        prompt: cleanPrompt,
+        negativePrompt: cleanNegativePrompt || undefined,
+        model: modelDef.id,
+        modelName: modelDef.name,
+        width: safeWidth,
+        height: safeHeight,
+        seed: safeSeed,
+        durationMs,
+      });
+      res.json({
+        imageUrl: `data:${mime};base64,${imgBuffer.toString('base64')}`,
+        model: modelDef.id,
+        modelName: modelDef.name,
+        width: safeWidth,
+        height: safeHeight,
+        seed: safeSeed,
+        durationMs,
+        galleryItem: {
+          ...saved,
+          url: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}`,
+          downloadUrl: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}?download=1`,
+        },
+      });
+      return;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        res.status(504).json({ error: 'Image generation timed out waiting for Pruna AI.' });
+        return;
+      }
+      console.error('Pruna AI proxy error:', err instanceof Error ? err.message : 'Unknown error');
+      res.status(502).json({ error: 'Failed to connect to Pruna AI.' });
+      return;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  const creds = getCloudflareCredentials();
+  if (!creds) {
+    res.status(503).json({
+      error:
+        'Cloudflare Workers AI is not configured. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server environment variables (Settings → Secrets).',
+      code: 'NOT_CONFIGURED',
+    });
+    return;
   }
 
   const { body, headers } = buildCloudflareRequest(modelDef, {

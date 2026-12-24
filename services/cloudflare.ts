@@ -1,12 +1,19 @@
 import {
-  CLOUDFLARE_IMAGE_MODELS,
+  ALL_IMAGE_MODELS,
   type CloudflareImageModel,
+  type ImageProviderId,
 } from '../data/cloudflareModels';
 import { type GalleryImage } from '../types';
+
+export interface ProviderConfigStatus {
+  configured: boolean;
+  configHint?: string;
+}
 
 export interface CloudflareModelsResponse {
   configured: boolean;
   models: CloudflareImageModel[];
+  providers?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   hasPassword?: boolean;
   configHint?: string;
 }
@@ -28,6 +35,7 @@ export interface CloudflareGenerateRequest {
   negativePrompt?: string;
   width?: number;
   height?: number;
+  aspectRatio?: string;
   steps?: number;
   guidance?: number;
   seed?: number;
@@ -114,7 +122,8 @@ async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsRes
     }
     return {
       configured: Boolean(data.configured),
-      models: data.models.length > 0 ? data.models : CLOUDFLARE_IMAGE_MODELS,
+      models: data.models.length > 0 ? data.models : ALL_IMAGE_MODELS,
+      providers: data.providers,
       hasPassword: typeof data.hasPassword === 'boolean' ? data.hasPassword : undefined,
       configHint: typeof data.configHint === 'string' ? data.configHint : undefined,
     };
@@ -141,7 +150,7 @@ export async function fetchCloudflareModels(): Promise<CloudflareModelsResponse>
   detectedBackend = 'unknown';
   return {
     configured: false,
-    models: CLOUDFLARE_IMAGE_MODELS,
+    models: ALL_IMAGE_MODELS,
   };
 }
 
