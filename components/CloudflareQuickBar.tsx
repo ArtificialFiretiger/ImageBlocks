@@ -70,13 +70,10 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
 
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
   const canGenerate = Boolean(prompt.trim()) && !isGenerating;
-
-  const handleResolutionChange = (value: string) => {
-    const [w, h] = value.split('x').map(Number);
-    if (Number.isFinite(w) && Number.isFinite(h)) {
-      onUpdateSettings({ width: w, height: h });
-    }
-  };
+  const activePreset =
+    CLOUDFLARE_RESOLUTION_PRESETS.find(
+      (p) => p.width === settings.width && p.height === settings.height
+    ) || CLOUDFLARE_RESOLUTION_PRESETS[0];
 
   const handleCopyImagePrompt = async () => {
     if (!latestImage?.prompt) return;
@@ -87,7 +84,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
     }
   };
 
-  const resolutionValue = `${settings.width}x${settings.height}`;
+  const supportsDimensions = Boolean(selectedModel?.supportsDimensions);
 
   return (
     <div className="mt-4 bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-4 shadow-xl">
@@ -153,7 +150,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div className="md:col-span-6 space-y-1">
+        <div className="md:col-span-9 space-y-1">
           <label htmlFor="cf-editor-model" className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Image Model
           </label>
@@ -166,29 +163,6 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             {models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name} — {m.provider} ({m.badge})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-3 space-y-1">
-          <label htmlFor="cf-editor-size" className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Resolution
-          </label>
-          <select
-            id="cf-editor-size"
-            value={resolutionValue}
-            disabled={!selectedModel?.supportsDimensions}
-            onChange={(e) => handleResolutionChange(e.target.value)}
-            className={`w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none transition-colors ${
-              selectedModel?.supportsDimensions
-                ? 'text-slate-100 hover:border-slate-600 focus:border-sky-500'
-                : 'text-slate-600 cursor-not-allowed'
-            }`}
-          >
-            {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => (
-              <option key={preset.label} value={`${preset.width}x${preset.height}`}>
-                {preset.label}
               </option>
             ))}
           </select>
@@ -222,6 +196,60 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {isGenerating ? 'Generating...' : 'Generate'}
           </button>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Aspect Ratio
+          </span>
+          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+            {supportsDimensions
+              ? `${activePreset.ratio} · ${settings.width}×${settings.height}px`
+              : `1:1 default on ${selectedModel?.name || 'this model'} (choose FLUX.2, Leonardo, or SDXL for custom ratios)`}
+          </span>
+        </div>
+
+        <div
+          id="cf-editor-ratios"
+          role="group"
+          aria-label="Image aspect ratio options"
+          className="flex flex-wrap gap-1.5"
+        >
+          {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => {
+            const isSelected =
+              settings.width === preset.width && settings.height === preset.height;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={!supportsDimensions}
+                onClick={() => onUpdateSettings({ width: preset.width, height: preset.height })}
+                aria-pressed={isSelected}
+                title={preset.label}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
+                  !supportsDimensions
+                    ? isSelected
+                      ? 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
+                      : 'bg-slate-950/60 border-slate-800/80 text-slate-600 cursor-not-allowed'
+                    : isSelected
+                      ? 'bg-sky-600/20 border-sky-500 text-sky-200'
+                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block rounded-[2px] border ${preset.boxClass} ${
+                    isSelected && supportsDimensions
+                      ? 'border-sky-300 bg-sky-400/20'
+                      : 'border-current opacity-60'
+                  }`}
+                />
+                <span>{preset.ratio}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -329,11 +357,11 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
 
       {latestImage && (
         <div className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row gap-4 items-start">
-          <div className="w-full sm:w-44 aspect-square rounded-lg overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
+          <div className="w-full sm:w-44 aspect-square rounded-lg overflow-hidden border border-slate-700 bg-slate-950 shrink-0 flex items-center justify-center">
             <img
               src={latestImage.url}
               alt={latestImage.prompt}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           </div>
           <div className="flex-1 min-w-0 space-y-2.5">

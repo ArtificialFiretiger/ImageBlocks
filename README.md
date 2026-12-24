@@ -79,7 +79,7 @@ Once unlocked, choose from 9 curated Cloudflare Workers AI image generation mode
 - **Leonardo.Ai**: Leonardo Phoenix 1.0, Leonardo Lucid Origin
 - **Stability AI / ByteDance / Lykon**: SDXL Base 1.0, SDXL Lightning, DreamShaper 8 LCM
 
-Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Every generated image is automatically saved into the server's **`gallery/`** folder (alongside a companion `.json` metadata file) and can be browsed, viewed in a full-screen lightbox, filtered by search text/model/resolution/date, sorted, downloaded, or deleted in **Folder Gallery**.
+Each model card exposes only the controls it supports, including 10 **Aspect Ratio** presets (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `21:9`, and fast `512×512`), inference steps, guidance scale, negative prompt, and seed. Every generated image is automatically saved into the server's **`gallery/`** folder (alongside a companion `.json` metadata file) and can be browsed, viewed in a full-screen lightbox, filtered by search text/model/resolution/date, sorted, downloaded, or deleted in **Folder Gallery**.
 
 **Automatic Node / PHP Proxy Routing:**
 - On Node (`server.ts`), requests route through `/api/cloudflare/auth/status`, `/api/cloudflare/auth/setup`, `/api/cloudflare/auth/unlock`, `/api/cloudflare/models`, `/api/cloudflare/generate`, `/api/cloudflare/gallery`, and `/api/cloudflare/gallery/:filename`, saving images into `./gallery/`.

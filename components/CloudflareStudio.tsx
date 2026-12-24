@@ -61,13 +61,10 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   const [copiedKey, setCopiedKey] = useState<number | null>(null);
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
   const canGenerate = Boolean(prompt.trim()) && !isGenerating;
-
-  const handleResolutionChange = (value: string) => {
-    const [w, h] = value.split('x').map(Number);
-    if (Number.isFinite(w) && Number.isFinite(h)) {
-      onUpdateSettings({ width: w, height: h });
-    }
-  };
+  const activePreset =
+    CLOUDFLARE_RESOLUTION_PRESETS.find(
+      (p) => p.width === settings.width && p.height === settings.height
+    ) || CLOUDFLARE_RESOLUTION_PRESETS[0];
 
   const handleCopyPrompt = async (text: string, ts: number) => {
     const ok = await safeCopyToClipboard(text);
@@ -199,27 +196,66 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
 
             {selectedModel && (
               <div className="space-y-4 pt-2 border-t border-slate-800">
-                <div className="space-y-1">
-                  <label htmlFor="cf-studio-size" className="block text-xs font-semibold text-slate-300">
-                    Resolution
-                  </label>
-                  <select
-                    id="cf-studio-size"
-                    value={`${settings.width}x${settings.height}`}
-                    disabled={!selectedModel.supportsDimensions}
-                    onChange={(e) => handleResolutionChange(e.target.value)}
-                    className={`w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none ${
-                      selectedModel.supportsDimensions
-                        ? 'text-slate-100 focus:border-sky-500'
-                        : 'text-slate-600 cursor-not-allowed'
-                    }`}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-300">Aspect Ratio</span>
+                    <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      {selectedModel.supportsDimensions
+                        ? `${activePreset.ratio} · ${settings.width}×${settings.height}`
+                        : '1024×1024 fixed'}
+                    </span>
+                  </div>
+                  <div
+                    id="cf-studio-ratios"
+                    role="group"
+                    aria-label="Studio image aspect ratio options"
+                    className="grid grid-cols-2 sm:grid-cols-3 gap-1.5"
                   >
-                    {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => (
-                      <option key={preset.label} value={`${preset.width}x${preset.height}`}>
-                        {preset.label}
-                      </option>
-                    ))}
-                  </select>
+                    {CLOUDFLARE_RESOLUTION_PRESETS.map((preset) => {
+                      const isSelected =
+                        settings.width === preset.width && settings.height === preset.height;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={!selectedModel.supportsDimensions}
+                          onClick={() =>
+                            onUpdateSettings({ width: preset.width, height: preset.height })
+                          }
+                          aria-pressed={isSelected}
+                          className={`px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center gap-2 ${
+                            !selectedModel.supportsDimensions
+                              ? isSelected
+                                ? 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
+                                : 'bg-slate-950/60 border-slate-800/80 text-slate-600 cursor-not-allowed'
+                              : isSelected
+                                ? 'bg-sky-600/20 border-sky-500 text-white'
+                                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`inline-block shrink-0 rounded-[2px] border ${preset.boxClass} ${
+                              isSelected && selectedModel.supportsDimensions
+                                ? 'border-sky-300 bg-sky-400/20'
+                                : 'border-current opacity-60'
+                            }`}
+                          />
+                          <div className="min-w-0 leading-tight">
+                            <div className="text-xs font-semibold truncate">{preset.ratio}</div>
+                            <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                              {preset.width}×{preset.height}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!selectedModel.supportsDimensions && (
+                    <p className="text-[11px] text-slate-500">
+                      {selectedModel.name} outputs at default 1:1. Switch to FLUX.2, Leonardo, or SDXL for custom ratios.
+                    </p>
+                  )}
                 </div>
 
                 {selectedModel.supportsSteps && (
@@ -344,11 +380,11 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                   key={img.timestamp}
                   className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-lg"
                 >
-                  <div className="aspect-square bg-slate-950 overflow-hidden">
+                  <div className="aspect-square bg-slate-950 overflow-hidden flex items-center justify-center">
                     <img
                       src={img.url}
                       alt={img.prompt}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                   </div>
                   <div className="p-3.5 space-y-2.5 flex-1 flex flex-col">

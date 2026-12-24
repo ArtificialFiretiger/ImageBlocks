@@ -20,18 +20,25 @@ export interface CloudflareImageModel {
 }
 
 export interface CloudflareResolutionPreset {
+  id: string;
+  ratio: string;
   label: string;
   width: number;
   height: number;
+  boxClass: string;
 }
 
 export const CLOUDFLARE_RESOLUTION_PRESETS: CloudflareResolutionPreset[] = [
-  { label: '1:1 (1024×1024)', width: 1024, height: 1024 },
-  { label: '4:3 (1024×768)', width: 1024, height: 768 },
-  { label: '3:4 (768×1024)', width: 768, height: 1024 },
-  { label: '16:9 (1280×720)', width: 1280, height: 720 },
-  { label: '9:16 (720×1280)', width: 720, height: 1280 },
-  { label: 'Fast 1:1 (512×512)', width: 512, height: 512 },
+  { id: '1:1', ratio: '1:1', label: '1:1 (1024×1024)', width: 1024, height: 1024, boxClass: 'w-3.5 h-3.5' },
+  { id: '16:9', ratio: '16:9', label: '16:9 (1280×720)', width: 1280, height: 720, boxClass: 'w-4 h-2.5' },
+  { id: '9:16', ratio: '9:16', label: '9:16 (720×1280)', width: 720, height: 1280, boxClass: 'w-2.5 h-4' },
+  { id: '4:3', ratio: '4:3', label: '4:3 (1024×768)', width: 1024, height: 768, boxClass: 'w-4 h-3' },
+  { id: '3:4', ratio: '3:4', label: '3:4 (768×1024)', width: 768, height: 1024, boxClass: 'w-3 h-4' },
+  { id: '3:2', ratio: '3:2', label: '3:2 (1152×768)', width: 1152, height: 768, boxClass: 'w-4 h-[11px]' },
+  { id: '2:3', ratio: '2:3', label: '2:3 (768×1152)', width: 768, height: 1152, boxClass: 'w-[11px] h-4' },
+  { id: '4:5', ratio: '4:5', label: '4:5 (896×1120)', width: 896, height: 1120, boxClass: 'w-3 h-[15px]' },
+  { id: '21:9', ratio: '21:9', label: '21:9 (1344×576)', width: 1344, height: 576, boxClass: 'w-5 h-2' },
+  { id: '1:1-fast', ratio: '1:1 Fast', label: 'Fast 1:1 (512×512)', width: 512, height: 512, boxClass: 'w-2.5 h-2.5' },
 ];
 
 export const CLOUDFLARE_IMAGE_MODELS: CloudflareImageModel[] = [
