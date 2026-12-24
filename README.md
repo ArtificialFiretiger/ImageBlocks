@@ -26,6 +26,7 @@ The PromptForge Editor is structured around a non-destructive, block-based promp
 │  [Rocket]  Sci-Fi        ├────────────────────────────────────┴──────────────────────────┤
 │  [Nav]     Drone FPV     │                     QUICK CANVAS ACTIONS                      │
 │  [Shield]  Marvel/Heroes │  [Copy to Clipboard]  [Save as Block]  [Save to Vault]        │
+│  [Clapper] Film Sets     │                                                               │
 ├──────────────────────────┴───────────────────────────────────────────────────────────────┤
 │                                  MODULAR BLOCK LIBRARY                                   │
 │  • Seeded Default Library: Camera Choreography + 20 Characters, 20 Places, 20 Styles     │
@@ -47,6 +48,7 @@ The left navigation rail allows instant toggling between the core editor and spe
 - **Sci-Fi Studio (`Rocket`)**: Cyberpunk mega-structures, deep-space orbital stations, hard sci-fi tech, and extraterrestrial biosystems.
 - **Drone FPV Studio (`Navigation`)**: Aerial choreography, flight trajectories, camera gimbal pitches, and speed profiles.
 - **Marvel & Superhero Studio (`Shield`)**: Hero archetypes, comic-accurate suits, kinetic energy FX, and superpower signatures.
+- **Sets Studio (`Clapperboard`)**: Modeled on the Landscape generator for actor-free film sets, soundstage backdrops, and dressed locations with practical props across 12 film genres (Noir & Crime, Sci-Fi & Cyberpunk, Period & Historical, Horror & Gothic, Western, Fantasy & Mythic, Action & Thriller, Drama & Contemporary, Space Opera, Post-Apocalyptic, Mystery & Detective, and Musical & Retro), with an **Empty Set Locked** toggle that keeps actors and people out of the prompt.
 
 Each generator outside the Editor updates its prompt in real time as you click pill buttons—clicking a pill adds its snippet to the prompt immediately, and clicking an already active pill removes it (with no Combine button needed). Every section also features a **Randomize** button that selects and highlights random tags across every category to build the prompt or schema instantaneously. Any prompt generated outside the Editor automatically populates the main **Editor** prompt canvas so you can continue editing, refine with library blocks, or generate images right away.
 

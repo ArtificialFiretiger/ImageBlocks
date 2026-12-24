@@ -8,6 +8,7 @@ import { NatureGenerator } from './components/NatureGenerator';
 import { SciFiGenerator } from './components/SciFiGenerator';
 import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
+import { SetsGenerator } from './components/SetsGenerator';
 import { CloudflareStudio } from './components/CloudflareStudio';
 import { FolderGallery } from './components/FolderGallery';
 import { ImageGenGateModal } from './components/ImageGenGateModal';
@@ -35,7 +36,7 @@ import {
   type ProviderConfigStatus,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -425,6 +426,9 @@ const App: React.FC = () => {
                   <Shield size={14} /> Marvel
                 </button>
               </div>
+              <button onClick={() => setViewMode(ViewMode.SETS_GEN)} className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.SETS_GEN ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/20' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                <Clapperboard size={14} /> Sets
+              </button>
               <button
                 onClick={() => {
                   setViewMode(ViewMode.FOLDER_GALLERY);
@@ -569,6 +573,8 @@ const App: React.FC = () => {
           <SciFiGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.DRONE_GEN ? (
           <DroneGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
+        ) : viewMode === ViewMode.SETS_GEN ? (
+          <SetsGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : (
           <MarvelGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         )}
