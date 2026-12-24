@@ -14,15 +14,14 @@ declare(strict_types=1);
 
 @ini_set('display_errors', '0');
 
-header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 const MAX_REQUEST_BYTES = 65536;
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20971520; // 20 MB
 const REQUEST_TIMEOUT_SECONDS = 60;
+const GALLERY_FILENAME_REGEX = '/^[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/i';
 
 /**
  * Allowlisted Cloudflare Workers AI image model catalog.
@@ -196,6 +195,8 @@ $MODEL_CATALOG = [
 function sendJson(int $status, array $payload): void
 {
     http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     echo json_encode($payload, JSON_UNESCAPED_SLASHES);
     exit;
 }
@@ -561,6 +562,183 @@ function buildMultipartBody(array $fields): array
     ];
 }
 
+function getGalleryDir(): string
+{
+    return __DIR__ . DIRECTORY_SEPARATOR . 'gallery';
+}
+
+function ensureGalleryDir(): bool
+{
+    $dir = getGalleryDir();
+    if (is_dir($dir)) {
+        return is_writable($dir);
+    }
+    return @mkdir($dir, 0755, true);
+}
+
+function getMimeForFilename(string $filename): string
+{
+    $lower = strtolower($filename);
+    if (substr($lower, -4) === '.jpg' || substr($lower, -5) === '.jpeg') {
+        return 'image/jpeg';
+    }
+    if (substr($lower, -5) === '.webp') {
+        return 'image/webp';
+    }
+    return 'image/png';
+}
+
+function getExtForMime(string $mime): string
+{
+    if ($mime === 'image/jpeg') {
+        return 'jpg';
+    }
+    if ($mime === 'image/webp') {
+        return 'webp';
+    }
+    return 'png';
+}
+
+function resolveSafeGalleryPath(string $filename): ?string
+{
+    if ($filename === '' || !preg_match(GALLERY_FILENAME_REGEX, $filename)) {
+        return null;
+    }
+    $galleryDir = getGalleryDir();
+    $realDir = realpath($galleryDir);
+    if ($realDir === false) {
+        return null;
+    }
+    $candidate = $realDir . DIRECTORY_SEPARATOR . $filename;
+    $realFile = realpath($candidate);
+    if ($realFile === false) {
+        return null;
+    }
+    if (strpos($realFile, $realDir . DIRECTORY_SEPARATOR) !== 0) {
+        return null;
+    }
+    return $realFile;
+}
+
+function buildGalleryUrls(string $filename): array
+{
+    $encoded = rawurlencode($filename);
+    return [
+        'url' => "imagegen.php?action=image&file={$encoded}",
+        'downloadUrl' => "imagegen.php?action=image&file={$encoded}&download=1",
+    ];
+}
+
+function saveImageToGallery(string $binaryBytes, string $mime, array $meta): ?array
+{
+    if (!ensureGalleryDir()) {
+        return null;
+    }
+    $galleryDir = getGalleryDir();
+    $nowMs = (int) round(microtime(true) * 1000);
+    $stamp = gmdate('Ymd_His');
+    $rand = bin2hex(random_bytes(3));
+    $id = "img_{$stamp}_{$rand}";
+    $ext = getExtForMime($mime);
+    $filename = "{$id}.{$ext}";
+    $imagePath = $galleryDir . DIRECTORY_SEPARATOR . $filename;
+    $sidecarPath = $galleryDir . DIRECTORY_SEPARATOR . "{$id}.json";
+
+    if (@file_put_contents($imagePath, $binaryBytes, LOCK_EX) === false) {
+        return null;
+    }
+
+    $sidecar = [
+        'id' => $id,
+        'filename' => $filename,
+        'mime' => $mime,
+        'prompt' => (string) ($meta['prompt'] ?? ''),
+        'negativePrompt' => isset($meta['negativePrompt']) && $meta['negativePrompt'] !== null ? (string) $meta['negativePrompt'] : null,
+        'model' => isset($meta['model']) ? (string) $meta['model'] : null,
+        'modelName' => isset($meta['modelName']) ? (string) $meta['modelName'] : null,
+        'width' => isset($meta['width']) ? (int) $meta['width'] : null,
+        'height' => isset($meta['height']) ? (int) $meta['height'] : null,
+        'seed' => isset($meta['seed']) ? (int) $meta['seed'] : null,
+        'durationMs' => isset($meta['durationMs']) ? (int) $meta['durationMs'] : null,
+        'sizeBytes' => strlen($binaryBytes),
+        'createdAt' => $nowMs,
+    ];
+
+    $cleanSidecar = array_filter($sidecar, static function ($v): bool {
+        return $v !== null;
+    });
+
+    @file_put_contents($sidecarPath, json_encode($cleanSidecar, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), LOCK_EX);
+
+    return array_merge($cleanSidecar, buildGalleryUrls($filename));
+}
+
+function listGalleryItems(): array
+{
+    if (!ensureGalleryDir()) {
+        return [];
+    }
+    $galleryDir = getGalleryDir();
+    $entries = @scandir($galleryDir);
+    if (!is_array($entries)) {
+        return [];
+    }
+
+    $items = [];
+    foreach ($entries as $entry) {
+        if ($entry === '.' || $entry === '..' || !preg_match(GALLERY_FILENAME_REGEX, $entry)) {
+            continue;
+        }
+        $safePath = resolveSafeGalleryPath($entry);
+        if ($safePath === null || !is_file($safePath)) {
+            continue;
+        }
+        $id = preg_replace('/\.(?:png|jpe?g|webp)$/i', '', $entry);
+        $sidecarPath = dirname($safePath) . DIRECTORY_SEPARATOR . "{$id}.json";
+        $parsed = [];
+        if (is_file($sidecarPath) && is_readable($sidecarPath)) {
+            $rawMeta = @file_get_contents($sidecarPath);
+            if (is_string($rawMeta)) {
+                $decoded = json_decode($rawMeta, true);
+                if (is_array($decoded)) {
+                    $parsed = $decoded;
+                }
+            }
+        }
+
+        $mtime = @filemtime($safePath);
+        $fsize = @filesize($safePath);
+
+        $item = [
+            'id' => (isset($parsed['id']) && is_string($parsed['id']) && $parsed['id'] !== '') ? $parsed['id'] : $id,
+            'filename' => $entry,
+            'mime' => (isset($parsed['mime']) && is_string($parsed['mime'])) ? $parsed['mime'] : getMimeForFilename($entry),
+            'prompt' => (isset($parsed['prompt']) && is_string($parsed['prompt'])) ? $parsed['prompt'] : $entry,
+            'sizeBytes' => (isset($parsed['sizeBytes']) && is_numeric($parsed['sizeBytes'])) ? (int) $parsed['sizeBytes'] : (is_int($fsize) ? $fsize : 0),
+            'createdAt' => (isset($parsed['createdAt']) && is_numeric($parsed['createdAt'])) ? (int) $parsed['createdAt'] : (is_int($mtime) ? $mtime * 1000 : 0),
+        ];
+
+        foreach (['negativePrompt', 'model', 'modelName'] as $strKey) {
+            if (isset($parsed[$strKey]) && is_string($parsed[$strKey]) && $parsed[$strKey] !== '') {
+                $item[$strKey] = $parsed[$strKey];
+            }
+        }
+        foreach (['width', 'height', 'seed', 'durationMs'] as $intKey) {
+            if (isset($parsed[$intKey]) && is_numeric($parsed[$intKey])) {
+                $item[$intKey] = (int) $parsed[$intKey];
+            }
+        }
+
+        $items[] = array_merge($item, buildGalleryUrls($entry));
+    }
+
+    usort($items, static function (array $a, array $b): int {
+        return ($b['createdAt'] ?? 0) <=> ($a['createdAt'] ?? 0);
+    });
+
+    return $items;
+}
+
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 
@@ -575,6 +753,61 @@ if ($method === 'GET' && ($action === 'models' || $action === '')) {
         $payload['configHint'] = $resolved['hint'];
     }
     sendJson(200, $payload);
+}
+
+if ($method === 'GET' && $action === 'gallery') {
+    $items = listGalleryItems();
+    sendJson(200, [
+        'items' => $items,
+        'total' => count($items),
+        'folder' => 'gallery',
+    ]);
+}
+
+if ($method === 'GET' && $action === 'image') {
+    $fileParam = isset($_GET['file']) && is_string($_GET['file']) ? $_GET['file'] : '';
+    $safePath = resolveSafeGalleryPath($fileParam);
+    if ($safePath === null || !is_file($safePath) || !is_readable($safePath)) {
+        sendJson(404, ['error' => 'Image not found.']);
+    }
+    $mime = getMimeForFilename($fileParam);
+    $size = @filesize($safePath);
+    http_response_code(200);
+    header('Content-Type: ' . $mime);
+    header('Cache-Control: public, max-age=31536000, immutable');
+    if (is_int($size)) {
+        header('Content-Length: ' . $size);
+    }
+    if (isset($_GET['download']) && $_GET['download'] === '1') {
+        $safeDownloadName = basename($safePath);
+        header('Content-Disposition: attachment; filename="' . $safeDownloadName . '"');
+    }
+    readfile($safePath);
+    exit;
+}
+
+if (($method === 'DELETE') || ($method === 'POST' && $action === 'delete')) {
+    $fileParam = isset($_GET['file']) && is_string($_GET['file']) ? $_GET['file'] : '';
+    if ($fileParam === '' && $method === 'POST') {
+        $delRaw = file_get_contents('php://input', false, null, 0, 4096);
+        $delJson = is_string($delRaw) ? json_decode($delRaw, true) : null;
+        if (is_array($delJson)) {
+            $fileParam = (string) ($delJson['filename'] ?? $delJson['file'] ?? '');
+        }
+    }
+    $safePath = resolveSafeGalleryPath($fileParam);
+    if ($safePath === null || !is_file($safePath)) {
+        sendJson(404, ['error' => 'Image not found.']);
+    }
+    if (!@unlink($safePath)) {
+        sendJson(500, ['error' => 'Failed to delete image from gallery folder.']);
+    }
+    $id = preg_replace('/\.(?:png|jpe?g|webp)$/i', '', basename($safePath));
+    $sidecarPath = dirname($safePath) . DIRECTORY_SEPARATOR . "{$id}.json";
+    if (is_file($sidecarPath)) {
+        @unlink($sidecarPath);
+    }
+    sendJson(200, ['deleted' => true, 'filename' => basename($safePath)]);
 }
 
 if ($method !== 'POST') {
@@ -768,6 +1001,16 @@ if ($directMime !== null) {
         sendJson(502, ['error' => 'Received empty image payload from Cloudflare Workers AI.']);
     }
     $base64 = base64_encode($responseChunks);
+    $savedItem = saveImageToGallery($responseChunks, $directMime, [
+        'prompt' => $cleanPrompt,
+        'negativePrompt' => $cleanNegativePrompt,
+        'model' => $modelDef['id'],
+        'modelName' => $modelDef['name'],
+        'width' => $modelDef['supportsDimensions'] ? $safeWidth : null,
+        'height' => $modelDef['supportsDimensions'] ? $safeHeight : null,
+        'seed' => $modelDef['supportsSeed'] ? $safeSeed : null,
+        'durationMs' => $durationMs,
+    ]);
     $resPayload = [
         'imageUrl' => "data:{$directMime};base64,{$base64}",
         'model' => $modelDef['id'],
@@ -780,6 +1023,9 @@ if ($directMime !== null) {
     }
     if ($modelDef['supportsSeed'] && $safeSeed !== null) {
         $resPayload['seed'] = $safeSeed;
+    }
+    if ($savedItem !== null) {
+        $resPayload['galleryItem'] = $savedItem;
     }
     sendJson(200, $resPayload);
 }
@@ -801,6 +1047,20 @@ if ($cleanedBase64 === '' || !preg_match('/^[A-Za-z0-9+\/=\r\n]+$/', $cleanedBas
 }
 
 $detectedMime = detectImageMimeFromBase64($cleanedBase64);
+$decodedBytes = base64_decode($cleanedBase64, true);
+$savedItem = is_string($decodedBytes) && $decodedBytes !== ''
+    ? saveImageToGallery($decodedBytes, $detectedMime, [
+        'prompt' => $cleanPrompt,
+        'negativePrompt' => $cleanNegativePrompt,
+        'model' => $modelDef['id'],
+        'modelName' => $modelDef['name'],
+        'width' => $modelDef['supportsDimensions'] ? $safeWidth : null,
+        'height' => $modelDef['supportsDimensions'] ? $safeHeight : null,
+        'seed' => $modelDef['supportsSeed'] ? $safeSeed : null,
+        'durationMs' => $durationMs,
+    ])
+    : null;
+
 $resPayload = [
     'imageUrl' => "data:{$detectedMime};base64,{$cleanedBase64}",
     'model' => $modelDef['id'],
@@ -813,5 +1073,8 @@ if ($modelDef['supportsDimensions']) {
 }
 if ($modelDef['supportsSeed'] && $safeSeed !== null) {
     $resPayload['seed'] = $safeSeed;
+}
+if ($savedItem !== null) {
+    $resPayload['galleryItem'] = $savedItem;
 }
 sendJson(200, $resPayload);

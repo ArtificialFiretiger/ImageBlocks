@@ -17,6 +17,7 @@ dist-ssr
 cloudflare-config.php
 cloudconfig.php
 cloud-config.php
+gallery/
 
 # Editor directories and files
 .vscode/*

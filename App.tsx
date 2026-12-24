@@ -9,9 +9,10 @@ import { SciFiGenerator } from './components/SciFiGenerator';
 import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
 import { CloudflareStudio } from './components/CloudflareStudio';
+import { FolderGallery } from './components/FolderGallery';
 import { type CloudflareGenerationSettings } from './components/CloudflareQuickBar';
 import { BlockModal } from './components/BlockModal';
-import { PromptBlock, BlockFormData, ViewMode, type GeneratedImage } from './types';
+import { PromptBlock, BlockFormData, ViewMode, type GeneratedImage, type GalleryImage } from './types';
 import { getBlocks, saveBlock, saveBlocksBatch, updateBlock, deleteBlock, exportData, importData } from './services/storage';
 import { ALL_DEFAULT_BLOCKS, DEFAULT_CORE_PACK_BLOCKS } from './services/defaults';
 import {
@@ -19,9 +20,14 @@ import {
   DEFAULT_CLOUDFLARE_MODEL_ID,
   type CloudflareImageModel,
 } from './data/cloudflareModels';
-import { fetchCloudflareModels, generateCloudflareImage } from './services/cloudflare';
+import {
+  fetchCloudflareModels,
+  generateCloudflareImage,
+  fetchGalleryImages,
+  deleteGalleryImage,
+} from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -57,6 +63,24 @@ const App: React.FC = () => {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
 
+  // Folder Gallery state persisted in gallery/
+  const [galleryItems, setGalleryItems] = useState<GalleryImage[]>([]);
+  const [isLoadingGallery, setIsLoadingGallery] = useState(false);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+
+  const loadFolderGallery = useCallback(async () => {
+    setIsLoadingGallery(true);
+    setGalleryError(null);
+    try {
+      const data = await fetchGalleryImages();
+      setGalleryItems(data.items);
+    } catch (err) {
+      setGalleryError(err instanceof Error ? err.message : 'Unable to load gallery folder.');
+    } finally {
+      setIsLoadingGallery(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchCloudflareModels().then((data) => {
@@ -64,11 +88,12 @@ const App: React.FC = () => {
       setCfModels(data.models);
       setCfConfigured(data.configured);
       setCfConfigHint(data.configHint);
+      loadFolderGallery();
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadFolderGallery]);
 
   const handleSelectCloudflareModel = useCallback(
     (modelId: string) => {
@@ -117,12 +142,23 @@ const App: React.FC = () => {
         durationMs: result.durationMs,
       };
       setGeneratedImages((prev) => [item, ...prev].slice(0, 24));
+      if (result.galleryItem) {
+        const savedItem = result.galleryItem;
+        setGalleryItems((prev) => [savedItem, ...prev.filter((g) => g.filename !== savedItem.filename)]);
+      } else {
+        loadFolderGallery();
+      }
     } catch (err) {
       setGenerationError(err instanceof Error ? err.message : 'Image generation failed.');
     } finally {
       setIsGeneratingImage(false);
     }
-  }, [prompt, isGeneratingImage, cfSettings]);
+  }, [prompt, isGeneratingImage, cfSettings, loadFolderGallery]);
+
+  const handleDeleteGalleryItem = useCallback(async (filename: string) => {
+    await deleteGalleryImage(filename);
+    setGalleryItems((prev) => prev.filter((item) => item.filename !== filename));
+  }, []);
 
   useEffect(() => {
     const handleFallback = (e: Event) => {
@@ -319,6 +355,19 @@ const App: React.FC = () => {
               >
                 <Cloud size={14} /> Cloudflare AI Models
               </button>
+              <button
+                onClick={() => {
+                  setViewMode(ViewMode.FOLDER_GALLERY);
+                  loadFolderGallery();
+                }}
+                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all tabular-nums ${
+                  viewMode === ViewMode.FOLDER_GALLERY
+                    ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/20'
+                    : 'text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/70'
+                }`}
+              >
+                <FolderOpen size={14} /> Folder Gallery ({galleryItems.length})
+              </button>
            </div>
            <BlockLibrary 
              blocks={blocks} 
@@ -362,6 +411,10 @@ const App: React.FC = () => {
             generationError={generationError}
             latestImage={generatedImages[0] || null}
             onOpenStudio={() => setViewMode(ViewMode.GALLERY)}
+            onOpenFolderGallery={() => {
+              setViewMode(ViewMode.FOLDER_GALLERY);
+              loadFolderGallery();
+            }}
           />
         ) : viewMode === ViewMode.GALLERY ? (
           <CloudflareStudio
@@ -382,6 +435,23 @@ const App: React.FC = () => {
               setPrompt(formatPromptForCopy(text));
               setViewMode(ViewMode.EDITOR);
             }}
+            onOpenFolderGallery={() => {
+              setViewMode(ViewMode.FOLDER_GALLERY);
+              loadFolderGallery();
+            }}
+          />
+        ) : viewMode === ViewMode.FOLDER_GALLERY ? (
+          <FolderGallery
+            items={galleryItems}
+            isLoading={isLoadingGallery}
+            error={galleryError}
+            onRefresh={loadFolderGallery}
+            onDelete={handleDeleteGalleryItem}
+            onUsePromptInEditor={(text) => {
+              setPrompt(formatPromptForCopy(text));
+              setViewMode(ViewMode.EDITOR);
+            }}
+            onOpenModelsStudio={() => setViewMode(ViewMode.GALLERY)}
           />
         ) : viewMode === ViewMode.CHARACTER_GEN ? (
           <CharacterGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />

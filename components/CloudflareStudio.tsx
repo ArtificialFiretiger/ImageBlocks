@@ -12,6 +12,7 @@ import {
   Info,
   CheckCircle2,
   Image as ImageIcon,
+  FolderOpen,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -37,6 +38,7 @@ interface CloudflareStudioProps {
   images: GeneratedImage[];
   onDeleteImage: (timestamp: number) => void;
   onUsePromptInEditor: (promptText: string) => void;
+  onOpenFolderGallery?: () => void;
 }
 
 export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
@@ -54,6 +56,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   images,
   onDeleteImage,
   onUsePromptInEditor,
+  onOpenFolderGallery,
 }) => {
   const [copiedKey, setCopiedKey] = useState<number | null>(null);
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
@@ -87,6 +90,16 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
               Select a Workers AI image model, tune generation controls, and render directly from your prompt.
             </p>
           </div>
+          {onOpenFolderGallery && (
+            <button
+              type="button"
+              onClick={onOpenFolderGallery}
+              className="self-start sm:self-auto px-4 py-2 rounded-lg text-xs font-semibold text-slate-100 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+            >
+              <FolderOpen size={15} className="text-sky-400" />
+              Browse Folder Gallery
+            </button>
+          )}
         </div>
 
         {configured === false && (

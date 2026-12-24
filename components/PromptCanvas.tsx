@@ -23,6 +23,7 @@ interface PromptCanvasProps {
   generationError?: string | null;
   latestImage?: GeneratedImage | null;
   onOpenStudio?: () => void;
+  onOpenFolderGallery?: () => void;
 }
 
 export const PromptCanvas: React.FC<PromptCanvasProps> = ({
@@ -42,6 +43,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   generationError = null,
   latestImage = null,
   onOpenStudio,
+  onOpenFolderGallery,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -293,6 +295,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 error={generationError}
                 latestImage={latestImage}
                 onOpenStudio={onOpenStudio}
+                onOpenFolderGallery={onOpenFolderGallery}
               />
             )}
         </div>

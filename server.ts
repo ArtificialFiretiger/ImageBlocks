@@ -42,12 +42,147 @@ function loadLocalEnv(filename: string): void {
 loadLocalEnv('.env.local');
 loadLocalEnv('.env');
 
+import crypto from 'node:crypto';
+
 const PORT = Number(process.env.PORT) || 3000;
 const BASE_PATH = '/imageblocks';
+const GALLERY_DIR = path.resolve(__dirname, 'gallery');
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
+
+interface GallerySidecar {
+  id: string;
+  filename: string;
+  mime: string;
+  prompt: string;
+  negativePrompt?: string;
+  model?: string;
+  modelName?: string;
+  width?: number;
+  height?: number;
+  seed?: number;
+  durationMs?: number;
+  sizeBytes: number;
+  createdAt: number;
+}
+
+const IMAGE_FILE_REGEX = /^[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/i;
+
+function ensureGalleryDir(): void {
+  fs.mkdirSync(GALLERY_DIR, { recursive: true });
+}
+
+function getMimeForFilename(filename: string): 'image/png' | 'image/jpeg' | 'image/webp' {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/png';
+}
+
+function getExtForMime(mime: 'image/png' | 'image/jpeg' | 'image/webp'): string {
+  if (mime === 'image/jpeg') return 'jpg';
+  if (mime === 'image/webp') return 'webp';
+  return 'png';
+}
+
+function resolveSafeGalleryPath(filename: string): string | null {
+  if (!filename || !IMAGE_FILE_REGEX.test(filename)) return null;
+  const resolved = path.resolve(GALLERY_DIR, filename);
+  if (!resolved.startsWith(GALLERY_DIR + path.sep)) return null;
+  return resolved;
+}
+
+function saveImageToGallery(
+  buffer: Buffer,
+  mime: 'image/png' | 'image/jpeg' | 'image/webp',
+  meta: {
+    prompt: string;
+    negativePrompt?: string;
+    model: string;
+    modelName: string;
+    width?: number;
+    height?: number;
+    seed?: number;
+    durationMs: number;
+  }
+): GallerySidecar {
+  ensureGalleryDir();
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}_${pad(
+    now.getUTCHours()
+  )}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
+  const rand = crypto.randomBytes(3).toString('hex');
+  const id = `img_${stamp}_${rand}`;
+  const ext = getExtForMime(mime);
+  const filename = `${id}.${ext}`;
+  const imagePath = path.resolve(GALLERY_DIR, filename);
+  const sidecarPath = path.resolve(GALLERY_DIR, `${id}.json`);
+
+  fs.writeFileSync(imagePath, buffer);
+  const sidecar: GallerySidecar = {
+    id,
+    filename,
+    mime,
+    prompt: meta.prompt,
+    negativePrompt: meta.negativePrompt,
+    model: meta.model,
+    modelName: meta.modelName,
+    width: meta.width,
+    height: meta.height,
+    seed: meta.seed,
+    durationMs: meta.durationMs,
+    sizeBytes: buffer.byteLength,
+    createdAt: now.getTime(),
+  };
+  fs.writeFileSync(sidecarPath, JSON.stringify(sidecar, null, 2), 'utf8');
+  return sidecar;
+}
+
+function listGalleryItems(): GallerySidecar[] {
+  ensureGalleryDir();
+  const entries = fs.readdirSync(GALLERY_DIR, { withFileTypes: true });
+  const items: GallerySidecar[] = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !IMAGE_FILE_REGEX.test(entry.name)) continue;
+    const imagePath = resolveSafeGalleryPath(entry.name);
+    if (!imagePath) continue;
+    const stat = fs.statSync(imagePath);
+    const id = entry.name.replace(/\.(?:png|jpe?g|webp)$/i, '');
+    const sidecarPath = path.resolve(GALLERY_DIR, `${id}.json`);
+
+    let parsed: Partial<GallerySidecar> = {};
+    if (sidecarPath.startsWith(GALLERY_DIR + path.sep) && fs.existsSync(sidecarPath)) {
+      try {
+        parsed = JSON.parse(fs.readFileSync(sidecarPath, 'utf8')) as Partial<GallerySidecar>;
+      } catch {
+        parsed = {};
+      }
+    }
+
+    items.push({
+      id: typeof parsed.id === 'string' && parsed.id ? parsed.id : id,
+      filename: entry.name,
+      mime: typeof parsed.mime === 'string' && parsed.mime ? parsed.mime : getMimeForFilename(entry.name),
+      prompt: typeof parsed.prompt === 'string' ? parsed.prompt : entry.name,
+      negativePrompt: typeof parsed.negativePrompt === 'string' ? parsed.negativePrompt : undefined,
+      model: typeof parsed.model === 'string' ? parsed.model : undefined,
+      modelName: typeof parsed.modelName === 'string' ? parsed.modelName : undefined,
+      width: typeof parsed.width === 'number' ? parsed.width : undefined,
+      height: typeof parsed.height === 'number' ? parsed.height : undefined,
+      seed: typeof parsed.seed === 'number' ? parsed.seed : undefined,
+      durationMs: typeof parsed.durationMs === 'number' ? parsed.durationMs : undefined,
+      sizeBytes: typeof parsed.sizeBytes === 'number' ? parsed.sizeBytes : stat.size,
+      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Math.round(stat.mtimeMs),
+    });
+  }
+
+  items.sort((a, b) => b.createdAt - a.createdAt);
+  return items;
+}
 
 function getCloudflareCredentials(): { accountId: string; apiToken: string } | null {
   const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
@@ -143,6 +278,64 @@ cloudflareRouter.get('/models', (_req: Request, res: Response) => {
     configured,
     models: CLOUDFLARE_IMAGE_MODELS,
   });
+});
+
+cloudflareRouter.get('/gallery', (_req: Request, res: Response) => {
+  try {
+    const items = listGalleryItems().map((item) => ({
+      ...item,
+      url: `api/cloudflare/gallery/${encodeURIComponent(item.filename)}`,
+      downloadUrl: `api/cloudflare/gallery/${encodeURIComponent(item.filename)}?download=1`,
+    }));
+    res.json({
+      items,
+      total: items.length,
+      folder: 'gallery',
+    });
+  } catch (err) {
+    console.error('Gallery list error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: 'Unable to read gallery folder.' });
+  }
+});
+
+cloudflareRouter.get('/gallery/:filename', (req: Request, res: Response) => {
+  const filename = String(req.params.filename || '');
+  const safePath = resolveSafeGalleryPath(filename);
+  if (!safePath || !fs.existsSync(safePath)) {
+    res.status(404).json({ error: 'Image not found.' });
+    return;
+  }
+
+  const mime = getMimeForFilename(filename);
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (req.query.download === '1') {
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  }
+  res.sendFile(safePath);
+});
+
+cloudflareRouter.delete('/gallery/:filename', (req: Request, res: Response) => {
+  const filename = String(req.params.filename || '');
+  const safePath = resolveSafeGalleryPath(filename);
+  if (!safePath || !fs.existsSync(safePath)) {
+    res.status(404).json({ error: 'Image not found.' });
+    return;
+  }
+
+  try {
+    fs.unlinkSync(safePath);
+    const id = filename.replace(/\.(?:png|jpe?g|webp)$/i, '');
+    const sidecarPath = path.resolve(GALLERY_DIR, `${id}.json`);
+    if (sidecarPath.startsWith(GALLERY_DIR + path.sep) && fs.existsSync(sidecarPath)) {
+      fs.unlinkSync(sidecarPath);
+    }
+    res.json({ deleted: true, filename });
+  } catch (err) {
+    console.error('Gallery delete error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: 'Failed to delete image from gallery folder.' });
+  }
 });
 
 cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
@@ -267,7 +460,18 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
         res.status(502).json({ error: 'Received invalid or oversized image from Cloudflare Workers AI.' });
         return;
       }
-      const base64 = Buffer.from(arrayBuf).toString('base64');
+      const imgBuffer = Buffer.from(arrayBuf);
+      const base64 = imgBuffer.toString('base64');
+      const saved = saveImageToGallery(imgBuffer, directMime, {
+        prompt: cleanPrompt,
+        negativePrompt: cleanNegativePrompt || undefined,
+        model: modelDef.id,
+        modelName: modelDef.name,
+        width: modelDef.supportsDimensions ? safeWidth : undefined,
+        height: modelDef.supportsDimensions ? safeHeight : undefined,
+        seed: modelDef.supportsSeed ? safeSeed : undefined,
+        durationMs,
+      });
       res.json({
         imageUrl: `data:${directMime};base64,${base64}`,
         model: modelDef.id,
@@ -276,6 +480,11 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
         height: modelDef.supportsDimensions ? safeHeight : undefined,
         seed: modelDef.supportsSeed ? safeSeed : undefined,
         durationMs,
+        galleryItem: {
+          ...saved,
+          url: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}`,
+          downloadUrl: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}?download=1`,
+        },
       });
       return;
     }
@@ -305,6 +514,17 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     }
 
     const detectedMime = detectImageMimeFromBase64(cleanedBase64);
+    const imgBuffer = Buffer.from(cleanedBase64, 'base64');
+    const saved = saveImageToGallery(imgBuffer, detectedMime, {
+      prompt: cleanPrompt,
+      negativePrompt: cleanNegativePrompt || undefined,
+      model: modelDef.id,
+      modelName: modelDef.name,
+      width: modelDef.supportsDimensions ? safeWidth : undefined,
+      height: modelDef.supportsDimensions ? safeHeight : undefined,
+      seed: modelDef.supportsSeed ? safeSeed : undefined,
+      durationMs,
+    });
     res.json({
       imageUrl: `data:${detectedMime};base64,${cleanedBase64}`,
       model: modelDef.id,
@@ -313,6 +533,11 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
       height: modelDef.supportsDimensions ? safeHeight : undefined,
       seed: modelDef.supportsSeed ? safeSeed : undefined,
       durationMs,
+      galleryItem: {
+        ...saved,
+        url: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}`,
+        downloadUrl: `api/cloudflare/gallery/${encodeURIComponent(saved.filename)}?download=1`,
+      },
     });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {

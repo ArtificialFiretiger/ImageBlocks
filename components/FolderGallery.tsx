@@ -1,0 +1,673 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  FolderOpen,
+  Search,
+  RefreshCw,
+  Download,
+  Eye,
+  Trash2,
+  Copy,
+  Check,
+  ArrowUpRight,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  AlertCircle,
+  Loader2,
+  RotateCcw,
+} from 'lucide-react';
+import { type GalleryImage } from '../types';
+import { triggerFileDownload } from '../services/cloudflare';
+import { safeCopyToClipboard } from '../services/textUtils';
+
+interface FolderGalleryProps {
+  items: GalleryImage[];
+  isLoading: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  onDelete: (filename: string) => Promise<void>;
+  onUsePromptInEditor: (promptText: string) => void;
+  onOpenModelsStudio: () => void;
+}
+
+type DateFilter = 'all' | 'today' | 'week';
+type SortOption = 'newest' | 'oldest' | 'model' | 'largest';
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDateLabel(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return 'Unknown date';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toLocaleDateString();
+  }
+}
+
+export const FolderGallery: React.FC<FolderGalleryProps> = ({
+  items,
+  isLoading,
+  error,
+  onRefresh,
+  onDelete,
+  onUsePromptInEditor,
+  onOpenModelsStudio,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedModel, setSelectedModel] = useState<string>('all');
+  const [selectedSize, setSelectedSize] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('newest');
+
+  const [lightboxFilename, setLightboxFilename] = useState<string | null>(null);
+  const [brokenFiles, setBrokenFiles] = useState<Record<string, boolean>>({});
+  const [deletingFilename, setDeletingFilename] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const modelOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    items.forEach((item) => {
+      const key = item.model || item.modelName || 'Unknown';
+      const label = item.modelName || item.model || 'Unknown Model';
+      if (!map.has(key)) map.set(key, label);
+    });
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [items]);
+
+  const sizeOptions = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((item) => {
+      if (item.width && item.height) {
+        set.add(`${item.width}x${item.height}`);
+      }
+    });
+    return Array.from(set).sort();
+  }, [items]);
+
+  const totalBytes = useMemo(
+    () => items.reduce((sum, item) => sum + (item.sizeBytes || 0), 0),
+    [items]
+  );
+
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayCutoff = startOfToday.getTime();
+    const weekCutoff = now - 7 * 24 * 60 * 60 * 1000;
+
+    const result = items.filter((item) => {
+      if (selectedModel !== 'all') {
+        const key = item.model || item.modelName || 'Unknown';
+        if (key !== selectedModel) return false;
+      }
+
+      if (selectedSize !== 'all') {
+        const dim = item.width && item.height ? `${item.width}x${item.height}` : '';
+        if (dim !== selectedSize) return false;
+      }
+
+      if (dateFilter === 'today' && item.createdAt < todayCutoff) {
+        return false;
+      }
+      if (dateFilter === 'week' && item.createdAt < weekCutoff) {
+        return false;
+      }
+
+      if (query) {
+        const haystack = [
+          item.prompt,
+          item.negativePrompt || '',
+          item.modelName || '',
+          item.model || '',
+          item.filename,
+          item.seed !== undefined ? String(item.seed) : '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+
+      return true;
+    });
+
+    const sorted = [...result];
+    sorted.sort((a, b) => {
+      if (sortBy === 'oldest') return a.createdAt - b.createdAt;
+      if (sortBy === 'model') {
+        return (a.modelName || a.model || a.filename).localeCompare(
+          b.modelName || b.model || b.filename
+        );
+      }
+      if (sortBy === 'largest') return (b.sizeBytes || 0) - (a.sizeBytes || 0);
+      return b.createdAt - a.createdAt;
+    });
+
+    return sorted;
+  }, [items, searchQuery, selectedModel, selectedSize, dateFilter, sortBy]);
+
+  const lightboxIndex = useMemo(
+    () => (lightboxFilename ? filteredItems.findIndex((i) => i.filename === lightboxFilename) : -1),
+    [filteredItems, lightboxFilename]
+  );
+
+  const activeLightboxItem = lightboxIndex >= 0 ? filteredItems[lightboxIndex] : null;
+
+  useEffect(() => {
+    if (!activeLightboxItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxFilename(null);
+      } else if (e.key === 'ArrowRight' && lightboxIndex < filteredItems.length - 1) {
+        setLightboxFilename(filteredItems[lightboxIndex + 1].filename);
+      } else if (e.key === 'ArrowLeft' && lightboxIndex > 0) {
+        setLightboxFilename(filteredItems[lightboxIndex - 1].filename);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeLightboxItem, lightboxIndex, filteredItems]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    selectedModel !== 'all' ||
+    selectedSize !== 'all' ||
+    dateFilter !== 'all' ||
+    sortBy !== 'newest';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedModel('all');
+    setSelectedSize('all');
+    setDateFilter('all');
+    setSortBy('newest');
+  };
+
+  const handleCopyPrompt = async (text: string, id: string) => {
+    const ok = await safeCopyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1800);
+    }
+  };
+
+  const handleDeleteItem = async (filename: string) => {
+    setDeletingFilename(filename);
+    setDeleteError(null);
+    try {
+      await onDelete(filename);
+      if (lightboxFilename === filename) {
+        setLightboxFilename(null);
+      }
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete image.');
+    } finally {
+      setDeletingFilename(null);
+    }
+  };
+
+  return (
+    <div className="flex-1 h-full overflow-y-auto bg-slate-950 p-6 md:p-8 custom-scrollbar">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-800/80">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-3">
+              <FolderOpen className="text-sky-400 shrink-0" size={26} />
+              Folder Gallery
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 tabular-nums">
+              <span className="font-mono text-slate-300">gallery/</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {filteredItems.length} of {items.length} {items.length === 1 ? 'image' : 'images'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{formatBytes(totalBytes)} total</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenModelsStudio}
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-colors whitespace-nowrap shrink-0"
+            >
+              Generate Images
+            </button>
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isLoading}
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Filter & Search Bar */}
+        <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+            <div className="md:col-span-5 relative">
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by prompt, model, seed, or filename..."
+                aria-label="Search gallery images"
+                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Filter by model"
+                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none"
+              >
+                <option value="all">All Models</option>
+                {modelOptions.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
+                value={selectedSize}
+                onChange={(e) => setSelectedSize(e.target.value)}
+                aria-label="Filter by resolution"
+                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none"
+              >
+                <option value="all">All Sizes</option>
+                {sizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size.replace('x', '×')}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Sort images"
+                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none"
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="model">Model A–Z</option>
+                <option value="largest">Largest File</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div
+              className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg"
+              role="group"
+              aria-label="Filter by date"
+            >
+              {(
+                [
+                  ['all', 'All Time'],
+                  ['today', 'Today'],
+                  ['week', 'Last 7 Days'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setDateFilter(value)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    dateFilter === value
+                      ? 'bg-slate-800 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:text-white bg-slate-950 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <RotateCcw size={13} />
+                Clear Filters
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(error || deleteError) && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
+            <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-400" />
+            <span>{deleteError || error}</span>
+          </div>
+        )}
+
+        {/* Gallery Grid */}
+        {isLoading && items.length === 0 ? (
+          <div className="border border-slate-800 rounded-2xl p-16 text-center text-slate-400 flex flex-col items-center gap-3">
+            <Loader2 size={28} className="animate-spin text-sky-400" />
+            <p className="text-sm font-medium">Loading images from gallery/ folder...</p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="border border-dashed border-slate-800 rounded-2xl p-14 text-center space-y-3">
+            <ImageIcon size={34} className="mx-auto text-slate-600" />
+            <h2 className="text-base font-semibold text-slate-200">No saved images in gallery/ yet</h2>
+            <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+              Every image you generate in the Editor or Cloudflare Studio is automatically saved into the server&apos;s{' '}
+              <span className="font-mono text-slate-300">gallery/</span> folder and appears here for browsing, filtering, and download.
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onOpenModelsStudio}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 transition-colors"
+              >
+                Open Image Studio
+              </button>
+            </div>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="border border-slate-800 rounded-2xl p-12 text-center space-y-3">
+            <Search size={28} className="mx-auto text-slate-600" />
+            <h2 className="text-sm font-semibold text-slate-200">No matching images</h2>
+            <p className="text-xs text-slate-400">
+              Try clearing your search query or adjusting the model, size, or date filters.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-sky-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-colors"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            {filteredItems.map((item) => {
+              const isBroken = Boolean(brokenFiles[item.filename]);
+              const isDeleting = deletingFilename === item.filename;
+              return (
+                <article
+                  key={item.filename}
+                  className="bg-slate-900/50 border border-slate-800 rounded-xl overflow-hidden flex flex-col transition-colors hover:border-slate-700"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLightboxFilename(item.filename)}
+                    className="group relative aspect-square w-full bg-slate-950 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    aria-label={`View ${item.filename}`}
+                  >
+                    {isBroken ? (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-4 bg-gradient-to-br from-slate-900 to-slate-950 text-slate-500">
+                        <ImageIcon size={28} className="opacity-50" />
+                        <span className="text-xs font-mono truncate max-w-full">{item.filename}</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={item.url}
+                        alt={item.prompt || item.filename}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        onError={() =>
+                          setBrokenFiles((prev) => ({ ...prev, [item.filename]: true }))
+                        }
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                      />
+                    )}
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors pointer-events-none" />
+                  </button>
+
+                  <div className="p-4 flex-1 flex flex-col gap-3">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-slate-100 line-clamp-2 leading-relaxed">
+                        {item.prompt}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 tabular-nums">
+                        <span className="truncate max-w-[140px]">
+                          {item.modelName || item.model || 'Generated Image'}
+                        </span>
+                        {item.width && item.height && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {item.width}×{item.height}
+                            </span>
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span>{formatBytes(item.sizeBytes)}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {formatDateLabel(item.createdAt)}
+                      </div>
+                    </div>
+
+                    <div className="mt-auto pt-2.5 border-t border-slate-800/80 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxFilename(item.filename)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Eye size={13} />
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerFileDownload(item.downloadUrl, item.filename)}
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-xs font-medium text-white flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Download size={13} />
+                        Download
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUsePromptInEditor(item.prompt)}
+                        className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-sky-300 transition-colors shrink-0"
+                        title="Load prompt in Editor"
+                        aria-label={`Load prompt for ${item.filename} in Editor`}
+                      >
+                        <ArrowUpRight size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => handleDeleteItem(item.filename)}
+                        className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 disabled:opacity-40 transition-colors shrink-0"
+                        title="Delete from gallery folder"
+                        aria-label={`Delete ${item.filename}`}
+                      >
+                        {isDeleting ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={14} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Lightbox Modal */}
+      {activeLightboxItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${activeLightboxItem.filename}`}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxFilename(null)}
+            className="absolute top-4 right-4 z-10 p-2.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white transition-colors"
+            aria-label="Close lightbox"
+          >
+            <X size={20} />
+          </button>
+
+          {lightboxIndex > 0 && (
+            <button
+              type="button"
+              onClick={() => setLightboxFilename(filteredItems[lightboxIndex - 1].filename)}
+              className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white transition-colors"
+              aria-label="Previous image"
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
+
+          {lightboxIndex < filteredItems.length - 1 && (
+            <button
+              type="button"
+              onClick={() => setLightboxFilename(filteredItems[lightboxIndex + 1].filename)}
+              className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white transition-colors"
+              aria-label="Next image"
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
+
+          <div className="w-full max-w-6xl max-h-full bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl">
+            <div className="lg:col-span-8 bg-[#050505] flex items-center justify-center min-h-[300px] max-h-[75vh] p-4">
+              <img
+                src={activeLightboxItem.url}
+                alt={activeLightboxItem.prompt || activeLightboxItem.filename}
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-[70vh] object-contain rounded"
+              />
+            </div>
+
+            <div className="lg:col-span-4 p-6 flex flex-col gap-5 border-t lg:border-t-0 lg:border-l border-slate-800 overflow-y-auto max-h-[75vh]">
+              <div className="space-y-2">
+                <div className="text-xs font-mono text-slate-400 break-all">
+                  gallery/{activeLightboxItem.filename}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 tabular-nums">
+                  <span>{activeLightboxItem.modelName || activeLightboxItem.model || 'Cloudflare AI'}</span>
+                  {activeLightboxItem.width && activeLightboxItem.height && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {activeLightboxItem.width}×{activeLightboxItem.height}
+                      </span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{formatBytes(activeLightboxItem.sizeBytes)}</span>
+                </div>
+                <div className="text-xs text-slate-500 tabular-nums">
+                  {formatDateLabel(activeLightboxItem.createdAt)}
+                  {activeLightboxItem.durationMs !== undefined &&
+                    ` · ${(activeLightboxItem.durationMs / 1000).toFixed(1)}s`}
+                  {activeLightboxItem.seed !== undefined && ` · Seed ${activeLightboxItem.seed}`}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-slate-300">Prompt</div>
+                <p className="text-xs font-mono text-slate-200 leading-relaxed whitespace-pre-wrap bg-slate-900 border border-slate-800 rounded-lg p-3">
+                  {activeLightboxItem.prompt}
+                </p>
+              </div>
+
+              {activeLightboxItem.negativePrompt && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-400">Negative Prompt</div>
+                  <p className="text-xs font-mono text-slate-400 leading-relaxed bg-slate-900/60 border border-slate-800 rounded-lg p-3">
+                    {activeLightboxItem.negativePrompt}
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-auto space-y-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerFileDownload(activeLightboxItem.downloadUrl, activeLightboxItem.filename)
+                  }
+                  className="w-full py-2.5 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Download size={15} />
+                  Download Original Image
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyPrompt(activeLightboxItem.prompt, activeLightboxItem.filename)
+                    }
+                    className="py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    {copiedId === activeLightboxItem.filename ? (
+                      <Check size={14} className="text-emerald-400" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    {copiedId === activeLightboxItem.filename ? 'Copied' : 'Copy Prompt'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUsePromptInEditor(activeLightboxItem.prompt);
+                      setLightboxFilename(null);
+                    }}
+                    className="py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-sky-300 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <ArrowUpRight size={14} />
+                    Use in Editor
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={deletingFilename === activeLightboxItem.filename}
+                  onClick={() => handleDeleteItem(activeLightboxItem.filename)}
+                  className="w-full py-2 px-3 rounded-lg bg-red-950/30 hover:bg-red-950/60 border border-red-500/30 text-xs font-medium text-red-300 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Trash2 size={14} />
+                  Delete from gallery/
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

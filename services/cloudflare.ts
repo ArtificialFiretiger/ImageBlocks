@@ -2,6 +2,7 @@ import {
   CLOUDFLARE_IMAGE_MODELS,
   type CloudflareImageModel,
 } from '../data/cloudflareModels';
+import { type GalleryImage } from '../types';
 
 export interface CloudflareModelsResponse {
   configured: boolean;
@@ -28,6 +29,13 @@ export interface CloudflareGenerateResponse {
   height?: number;
   seed?: number;
   durationMs: number;
+  galleryItem?: GalleryImage;
+}
+
+export interface GalleryListResponse {
+  items: GalleryImage[];
+  total: number;
+  folder: string;
 }
 
 type BackendMode = 'node' | 'php' | 'unknown';
@@ -38,6 +46,27 @@ function getBasePath(): string {
   const viteEnv = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env;
   const base = viteEnv?.BASE_URL || '/';
   return base.endsWith('/') ? base : `${base}/`;
+}
+
+export function resolveGalleryAssetUrl(relativeOrAbsoluteUrl: string): string {
+  if (!relativeOrAbsoluteUrl) return '';
+  if (
+    relativeOrAbsoluteUrl.startsWith('data:') ||
+    relativeOrAbsoluteUrl.startsWith('http://') ||
+    relativeOrAbsoluteUrl.startsWith('https://') ||
+    relativeOrAbsoluteUrl.startsWith('/')
+  ) {
+    return relativeOrAbsoluteUrl;
+  }
+  return `${getBasePath()}${relativeOrAbsoluteUrl.replace(/^\/+/, '')}`;
+}
+
+function normalizeGalleryItem(item: GalleryImage): GalleryImage {
+  return {
+    ...item,
+    url: resolveGalleryAssetUrl(item.url),
+    downloadUrl: resolveGalleryAssetUrl(item.downloadUrl),
+  };
 }
 
 async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsResponse | null> {
@@ -86,6 +115,85 @@ export async function fetchCloudflareModels(): Promise<CloudflareModelsResponse>
   };
 }
 
+async function fetchGalleryFromEndpoint(url: string): Promise<GalleryListResponse | null> {
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !contentType.includes('application/json')) {
+      return null;
+    }
+    const data = (await res.json()) as Partial<GalleryListResponse>;
+    if (!Array.isArray(data.items)) {
+      return null;
+    }
+    return {
+      items: data.items.map(normalizeGalleryItem),
+      total: typeof data.total === 'number' ? data.total : data.items.length,
+      folder: typeof data.folder === 'string' ? data.folder : 'gallery',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchGalleryImages(): Promise<GalleryListResponse> {
+  const base = getBasePath();
+
+  if (detectedBackend === 'php') {
+    const phpRes = await fetchGalleryFromEndpoint(`${base}imagegen.php?action=gallery`);
+    if (phpRes) return phpRes;
+  } else if (detectedBackend === 'node') {
+    const nodeRes = await fetchGalleryFromEndpoint(`${base}api/cloudflare/gallery`);
+    if (nodeRes) return nodeRes;
+  } else {
+    const nodeRes = await fetchGalleryFromEndpoint(`${base}api/cloudflare/gallery`);
+    if (nodeRes) {
+      detectedBackend = 'node';
+      return nodeRes;
+    }
+    const phpRes = await fetchGalleryFromEndpoint(`${base}imagegen.php?action=gallery`);
+    if (phpRes) {
+      detectedBackend = 'php';
+      return phpRes;
+    }
+  }
+
+  return { items: [], total: 0, folder: 'gallery' };
+}
+
+export async function deleteGalleryImage(filename: string): Promise<void> {
+  const base = getBasePath();
+
+  if (detectedBackend === 'unknown') {
+    await fetchCloudflareModels();
+  }
+
+  if (detectedBackend === 'php') {
+    const res = await fetch(`${base}imagegen.php?action=delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ filename }),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error || `Delete failed (HTTP ${res.status}).`);
+    }
+    return;
+  }
+
+  const res = await fetch(`${base}api/cloudflare/gallery/${encodeURIComponent(filename)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Delete failed (HTTP ${res.status}).`);
+  }
+}
+
 async function postGenerate(url: string, payload: CloudflareGenerateRequest): Promise<{
   isJsonResponse: boolean;
   ok: boolean;
@@ -111,6 +219,10 @@ async function postGenerate(url: string, payload: CloudflareGenerateRequest): Pr
   const data = (await res.json().catch(() => ({}))) as Partial<CloudflareGenerateResponse> & {
     error?: string;
   };
+
+  if (data.galleryItem) {
+    data.galleryItem = normalizeGalleryItem(data.galleryItem);
+  }
 
   return {
     isJsonResponse: true,
@@ -155,6 +267,17 @@ export async function generateCloudflareImage(
   }
 
   return attempt.data as CloudflareGenerateResponse;
+}
+
+export function triggerFileDownload(url: string, filename: string): void {
+  if (!url) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 export function downloadDataUrlImage(dataUrl: string, filenamePrefix: string): void {

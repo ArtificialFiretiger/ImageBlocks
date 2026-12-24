@@ -11,6 +11,7 @@ import {
   Check,
   Info,
   Image as ImageIcon,
+  FolderOpen,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -43,6 +44,7 @@ interface CloudflareQuickBarProps {
   error: string | null;
   latestImage: GeneratedImage | null;
   onOpenStudio: () => void;
+  onOpenFolderGallery?: () => void;
 }
 
 export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
@@ -58,6 +60,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   error,
   latestImage,
   onOpenStudio,
+  onOpenFolderGallery,
 }) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -98,14 +101,26 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenStudio}
-          className="self-start sm:self-auto px-3 py-1.5 rounded-lg text-[11px] font-semibold text-sky-300 bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 transition-colors flex items-center gap-1.5"
-        >
-          <ExternalLink size={12} />
-          Open Model Studio
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {onOpenFolderGallery && (
+            <button
+              type="button"
+              onClick={onOpenFolderGallery}
+              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold text-slate-200 bg-slate-950 hover:bg-slate-800 border border-slate-700 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <FolderOpen size={12} />
+              Folder Gallery
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenStudio}
+            className="px-3 py-1.5 rounded-lg text-[11px] font-semibold text-sky-300 bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <ExternalLink size={12} />
+            Open Model Studio
+          </button>
+        </div>
       </div>
 
       {configured === false && (

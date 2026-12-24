@@ -55,6 +55,24 @@ export interface SavedImage extends GeneratedImage {
   id: string;
 }
 
+export interface GalleryImage {
+  id: string;
+  filename: string;
+  url: string;
+  downloadUrl: string;
+  mime: string;
+  prompt: string;
+  negativePrompt?: string;
+  model?: string;
+  modelName?: string;
+  width?: number;
+  height?: number;
+  seed?: number;
+  durationMs?: number;
+  sizeBytes: number;
+  createdAt: number;
+}
+
 export interface SavedPrompt {
   id: string;
   content: string;
@@ -72,6 +90,7 @@ export interface GoogleUser {
 export enum ViewMode {
   EDITOR = 'EDITOR',
   GALLERY = 'GALLERY',
+  FOLDER_GALLERY = 'FOLDER_GALLERY',
   CHARACTER_GEN = 'CHARACTER_GEN',
   SURREAL_GEN = 'SURREAL_GEN',
   LANDSCAPE_GEN = 'LANDSCAPE_GEN',

@@ -74,11 +74,11 @@ Choose from 9 curated Cloudflare Workers AI image generation models directly ins
 - **Leonardo.Ai**: Leonardo Phoenix 1.0, Leonardo Lucid Origin
 - **Stability AI / ByteDance / Lykon**: SDXL Base 1.0, SDXL Lightning, DreamShaper 8 LCM
 
-Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Generated images appear inline in the Editor and inside the session gallery with one-click download, copy prompt, and send-back-to-editor actions.
+Each model card exposes only the controls it supports (resolution, inference steps, guidance scale, negative prompt, and seed). Every generated image is automatically saved into the server's **`gallery/`** folder (alongside a companion `.json` metadata file) and can be browsed, viewed in a full-screen lightbox, filtered by search text/model/resolution/date, sorted, downloaded, or deleted in **Folder Gallery**.
 
 **Automatic Node / PHP Proxy Routing:**
-- On Node (`server.ts`), requests route through `/api/cloudflare/models` and `/api/cloudflare/generate`.
-- On static Apache / cPanel hosting (`main.yml` → FTP upload of `dist/`), `public/imagegen.php` is bundled as `dist/imagegen.php` (`/public_html/imageblocks/imagegen.php`), and the frontend automatically switches to `imagegen.php?action=models` and `POST imagegen.php`.
+- On Node (`server.ts`), requests route through `/api/cloudflare/models`, `/api/cloudflare/generate`, `/api/cloudflare/gallery`, and `/api/cloudflare/gallery/:filename`, saving images into `./gallery/`.
+- On static Apache / cPanel hosting (`main.yml` → FTP upload of `dist/`), `public/imagegen.php` is bundled as `dist/imagegen.php` (`/public_html/imageblocks/imagegen.php`), saving generated images into `/public_html/imageblocks/gallery/` and serving the gallery automatically via `imagegen.php?action=gallery` and `imagegen.php?action=image&file=...`.
 
 **Server Setup (required for live generation):**
 - **Node / AI Studio:** Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in server environment variables (or `.env.local`; see `.env.example`):
@@ -94,7 +94,7 @@ Each model card exposes only the controls it supports (resolution, inference ste
       'api_token'  => 'your_workers_ai_api_token',
   ];
   ```
-Credentials remain strictly server-side and are never exposed to the browser or committed to `dist/`. Prompt composition, randomizing, and block storage continue to work locally even without credentials configured.
+Make sure `/public_html/imageblocks/` (or `gallery/`) is writable by PHP so generated images can be saved into `gallery/`. Credentials remain strictly server-side and are never exposed to the browser or committed to `dist/`. Prompt composition, randomizing, browsing existing gallery files, and block storage continue to work even without credentials configured.
 
 ---
 
