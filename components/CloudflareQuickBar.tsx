@@ -34,6 +34,7 @@ interface CloudflareQuickBarProps {
   prompt: string;
   models: CloudflareImageModel[];
   configured: boolean | null;
+  configHint?: string;
   settings: CloudflareGenerationSettings;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -48,6 +49,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   prompt,
   models,
   configured,
+  configHint,
   settings,
   onSelectModel,
   onUpdateSettings,
@@ -110,10 +112,13 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
         <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs">
           <Info size={15} className="shrink-0 mt-0.5 text-amber-400" />
           <p className="leading-relaxed">
-            Server credentials aren&apos;t set yet. Configure <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
-            <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (or{' '}
-            <span className="font-mono text-amber-100">cloudflare-config.php</span> above <span className="font-mono text-amber-100">public_html</span> when using{' '}
-            <span className="font-mono text-amber-100">imagegen.php</span>).
+            {configHint || (
+              <>
+                Server credentials aren&apos;t set yet. Configure <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+                <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (or{' '}
+                <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span>).
+              </>
+            )}
           </p>
         </div>
       )}

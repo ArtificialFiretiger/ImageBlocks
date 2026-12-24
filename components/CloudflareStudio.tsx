@@ -27,6 +27,7 @@ interface CloudflareStudioProps {
   setPrompt: (value: string) => void;
   models: CloudflareImageModel[];
   configured: boolean | null;
+  configHint?: string;
   settings: CloudflareGenerationSettings;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -43,6 +44,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   setPrompt,
   models,
   configured,
+  configHint,
   settings,
   onSelectModel,
   onUpdateSettings,
@@ -93,10 +95,13 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
             <div className="space-y-1">
               <p className="font-semibold text-amber-100">Cloudflare credentials needed on the server</p>
               <p className="text-xs leading-relaxed text-amber-200/90">
-                Set <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
-                <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets), or place{' '}
-                <span className="font-mono text-amber-100">cloudflare-config.php</span> safely above <span className="font-mono text-amber-100">public_html</span> when deploying{' '}
-                <span className="font-mono text-amber-100">imagegen.php</span>. Credentials stay strictly server-side and are never exposed in the browser.
+                {configHint || (
+                  <>
+                    Set <span className="font-mono text-amber-100">CLOUDFLARE_ACCOUNT_ID</span> and{' '}
+                    <span className="font-mono text-amber-100">CLOUDFLARE_API_TOKEN</span> in server environment variables (Settings → Secrets), or place{' '}
+                    <span className="font-mono text-amber-100">cloudconfig.php</span> / <span className="font-mono text-amber-100">cloudflare-config.php</span> above <span className="font-mono text-amber-100">public_html</span> (or inside the app folder if parent access is restricted).
+                  </>
+                )}
               </p>
             </div>
           </div>

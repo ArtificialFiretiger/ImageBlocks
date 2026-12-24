@@ -86,7 +86,7 @@ Each model card exposes only the controls it supports (resolution, inference ste
   CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
   CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
   ```
-- **Apache / cPanel PHP (`imagegen.php`):** Either set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in PHP/server environment variables, or create a PHP file safely **above** `public_html` (for example `/home/<your-cpanel-user>/cloudflare-config.php`):
+- **Apache / cPanel PHP (`imagegen.php`):** Either set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in PHP/server environment variables, or create `cloudflare-config.php` or `cloudconfig.php` safely **above** `public_html` (for example `/home/<your-cpanel-user>/cloudconfig.php`), or inside `/public_html/imageblocks/cloudconfig.php` if your host restricts parent directory access (`open_basedir`):
   ```php
   <?php
   return [

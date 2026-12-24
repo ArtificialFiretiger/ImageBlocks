@@ -6,6 +6,7 @@ import {
 export interface CloudflareModelsResponse {
   configured: boolean;
   models: CloudflareImageModel[];
+  configHint?: string;
 }
 
 export interface CloudflareGenerateRequest {
@@ -56,6 +57,7 @@ async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsRes
     return {
       configured: Boolean(data.configured),
       models: data.models.length > 0 ? data.models : CLOUDFLARE_IMAGE_MODELS,
+      configHint: typeof data.configHint === 'string' ? data.configHint : undefined,
     };
   } catch {
     return null;

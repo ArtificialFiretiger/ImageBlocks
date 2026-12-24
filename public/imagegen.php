@@ -254,74 +254,252 @@ function parseSimpleEnvFile(string $filePath): array
     return $result;
 }
 
-function getCloudflareCredentials(): ?array
+function extractFirstString(array $sources, array $keys): string
+{
+    foreach ($keys as $key) {
+        foreach ($sources as $src) {
+            if (is_array($src) && isset($src[$key]) && is_string($src[$key])) {
+                $trimmed = trim($src[$key]);
+                if ($trimmed !== '') {
+                    return $trimmed;
+                }
+            }
+        }
+        if (defined($key)) {
+            $constVal = constant($key);
+            if (is_string($constVal) && trim($constVal) !== '') {
+                return trim($constVal);
+            }
+        }
+    }
+    return '';
+}
+
+function loadPhpConfigFile(string $filePath): array
+{
+    $loader = static function (string $__cfPath): array {
+        ob_start();
+        try {
+            $returned = @include $__cfPath;
+            return [
+                'returned' => is_array($returned) ? $returned : [],
+                'vars' => get_defined_vars(),
+                'error' => null,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'returned' => [],
+                'vars' => [],
+                'error' => 'Config file has a PHP syntax error (check quotes, commas, and semicolons).',
+            ];
+        } finally {
+            ob_end_clean();
+        }
+    };
+
+    $loaded = $loader($filePath);
+    if ($loaded['error'] !== null) {
+        return [
+            'accountId' => '',
+            'apiToken' => '',
+            'error' => $loaded['error'],
+        ];
+    }
+
+    $sources = [
+        $loaded['returned'],
+        $loaded['vars'],
+        isset($loaded['vars']['config']) && is_array($loaded['vars']['config']) ? $loaded['vars']['config'] : [],
+        isset($loaded['vars']['cloudflare']) && is_array($loaded['vars']['cloudflare']) ? $loaded['vars']['cloudflare'] : [],
+    ];
+
+    $accountId = extractFirstString($sources, [
+        'account_id',
+        'CLOUDFLARE_ACCOUNT_ID',
+        'accountId',
+        'cf_account_id',
+        'CF_ACCOUNT_ID',
+    ]);
+    if ($accountId === '') {
+        $accountId = readEnvValue('CLOUDFLARE_ACCOUNT_ID');
+    }
+
+    $apiToken = extractFirstString($sources, [
+        'api_token',
+        'CLOUDFLARE_API_TOKEN',
+        'apiToken',
+        'cf_api_token',
+        'CF_API_TOKEN',
+        'token',
+    ]);
+    if ($apiToken === '') {
+        $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
+    }
+
+    return [
+        'accountId' => $accountId,
+        'apiToken' => $apiToken,
+        'error' => null,
+    ];
+}
+
+function getCandidateDirs(): array
+{
+    $aboveWebroot = [];
+    $inWebroot = [];
+
+    if (isset($_SERVER['DOCUMENT_ROOT']) && is_string($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '') {
+        $docRoot = rtrim($_SERVER['DOCUMENT_ROOT'], "/\\");
+        $parent1 = dirname($docRoot);
+        if ($parent1 !== '' && $parent1 !== $docRoot) {
+            $aboveWebroot[] = $parent1;
+            $parent2 = dirname($parent1);
+            if ($parent2 !== '' && $parent2 !== $parent1) {
+                $aboveWebroot[] = $parent2;
+            }
+        }
+    }
+
+    foreach ([2, 3, 4] as $levelsUp) {
+        $ancestor = dirname(__DIR__, $levelsUp);
+        if ($ancestor !== '' && $ancestor !== '/' && $ancestor !== __DIR__) {
+            $aboveWebroot[] = $ancestor;
+        }
+    }
+
+    $home = readEnvValue('HOME');
+    if ($home !== '') {
+        $aboveWebroot[] = rtrim($home, "/\\");
+    }
+
+    $inWebroot[] = dirname(__DIR__);
+    $inWebroot[] = __DIR__;
+
+    return [
+        'aboveWebroot' => array_values(array_unique($aboveWebroot)),
+        'inWebroot' => array_values(array_unique($inWebroot)),
+    ];
+}
+
+function resolveCloudflareConfig(): array
 {
     $accountId = readEnvValue('CLOUDFLARE_ACCOUNT_ID');
     $apiToken = readEnvValue('CLOUDFLARE_API_TOKEN');
+    $foundAnyFile = false;
+    $foundFileName = null;
+    $parseError = null;
 
     if ($accountId === '' || $apiToken === '') {
-        $candidateDirs = [];
+        // Check well-known constants if defined globally
+        $accountId = $accountId !== '' ? $accountId : extractFirstString([], ['CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID']);
+        $apiToken = $apiToken !== '' ? $apiToken : extractFirstString([], ['CLOUDFLARE_API_TOKEN', 'CF_API_TOKEN']);
+    }
 
-        if (isset($_SERVER['DOCUMENT_ROOT']) && is_string($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '') {
-            $docRoot = rtrim($_SERVER['DOCUMENT_ROOT'], "/\\");
-            $parentOfDocRoot = dirname($docRoot);
-            if ($parentOfDocRoot !== '' && $parentOfDocRoot !== $docRoot) {
-                $candidateDirs[] = $parentOfDocRoot;
-            }
-        }
+    if ($accountId === '' || $apiToken === '') {
+        $dirs = getCandidateDirs();
+        $phpNames = ['cloudflare-config.php', 'cloudconfig.php', 'cloud-config.php', 'cloudflare.config.php'];
 
-        // Also check two levels up from /public_html/imageblocks/ (i.e. above public_html)
-        $twoUp = dirname(__DIR__, 2);
-        if ($twoUp !== '' && $twoUp !== dirname(__DIR__)) {
-            $candidateDirs[] = $twoUp;
-        }
-
-        foreach (array_unique($candidateDirs) as $dir) {
-            $phpConfigPath = $dir . DIRECTORY_SEPARATOR . 'cloudflare-config.php';
-            if (is_file($phpConfigPath) && is_readable($phpConfigPath)) {
-                $cfg = @include $phpConfigPath;
-                if (is_array($cfg)) {
-                    if ($accountId === '' && isset($cfg['account_id']) && is_string($cfg['account_id'])) {
-                        $accountId = trim($cfg['account_id']);
-                    } elseif ($accountId === '' && isset($cfg['CLOUDFLARE_ACCOUNT_ID']) && is_string($cfg['CLOUDFLARE_ACCOUNT_ID'])) {
-                        $accountId = trim($cfg['CLOUDFLARE_ACCOUNT_ID']);
+        // 1. Prefer PHP config or .env safely ABOVE webroot
+        foreach ($dirs['aboveWebroot'] as $dir) {
+            foreach ($phpNames as $fileName) {
+                $path = $dir . DIRECTORY_SEPARATOR . $fileName;
+                if (@is_file($path) && @is_readable($path)) {
+                    $foundAnyFile = true;
+                    $foundFileName = $fileName;
+                    $parsed = loadPhpConfigFile($path);
+                    if ($parsed['error'] !== null && $parseError === null) {
+                        $parseError = "{$fileName}: {$parsed['error']}";
                     }
-                    if ($apiToken === '' && isset($cfg['api_token']) && is_string($cfg['api_token'])) {
-                        $apiToken = trim($cfg['api_token']);
-                    } elseif ($apiToken === '' && isset($cfg['CLOUDFLARE_API_TOKEN']) && is_string($cfg['CLOUDFLARE_API_TOKEN'])) {
-                        $apiToken = trim($cfg['CLOUDFLARE_API_TOKEN']);
+                    if ($accountId === '' && $parsed['accountId'] !== '') {
+                        $accountId = $parsed['accountId'];
+                    }
+                    if ($apiToken === '' && $parsed['apiToken'] !== '') {
+                        $apiToken = $parsed['apiToken'];
+                    }
+                    if ($accountId !== '' && $apiToken !== '') {
+                        break 2;
                     }
                 }
             }
 
             if ($accountId === '' || $apiToken === '') {
                 $envPath = $dir . DIRECTORY_SEPARATOR . '.env';
-                $parsedEnv = parseSimpleEnvFile($envPath);
-                if ($accountId === '' && isset($parsedEnv['CLOUDFLARE_ACCOUNT_ID'])) {
-                    $accountId = trim($parsedEnv['CLOUDFLARE_ACCOUNT_ID']);
-                }
-                if ($apiToken === '' && isset($parsedEnv['CLOUDFLARE_API_TOKEN'])) {
-                    $apiToken = trim($parsedEnv['CLOUDFLARE_API_TOKEN']);
+                if (@is_file($envPath) && @is_readable($envPath)) {
+                    $foundAnyFile = true;
+                    $foundFileName = '.env';
+                    $parsedEnv = parseSimpleEnvFile($envPath);
+                    if ($accountId === '' && isset($parsedEnv['CLOUDFLARE_ACCOUNT_ID'])) {
+                        $accountId = trim($parsedEnv['CLOUDFLARE_ACCOUNT_ID']);
+                    }
+                    if ($apiToken === '' && isset($parsedEnv['CLOUDFLARE_API_TOKEN'])) {
+                        $apiToken = trim($parsedEnv['CLOUDFLARE_API_TOKEN']);
+                    }
+                    if ($accountId !== '' && $apiToken !== '') {
+                        break;
+                    }
                 }
             }
+        }
 
-            if ($accountId !== '' && $apiToken !== '') {
-                break;
+        // 2. If host enforces open_basedir inside webroot, also allow .php config files (never .env) in webroot
+        if ($accountId === '' || $apiToken === '') {
+            foreach ($dirs['inWebroot'] as $dir) {
+                foreach ($phpNames as $fileName) {
+                    $path = $dir . DIRECTORY_SEPARATOR . $fileName;
+                    if (@is_file($path) && @is_readable($path)) {
+                        $foundAnyFile = true;
+                        $foundFileName = $fileName;
+                        $parsed = loadPhpConfigFile($path);
+                        if ($parsed['error'] !== null && $parseError === null) {
+                            $parseError = "{$fileName}: {$parsed['error']}";
+                        }
+                        if ($accountId === '' && $parsed['accountId'] !== '') {
+                            $accountId = $parsed['accountId'];
+                        }
+                        if ($apiToken === '' && $parsed['apiToken'] !== '') {
+                            $apiToken = $parsed['apiToken'];
+                        }
+                        if ($accountId !== '' && $apiToken !== '') {
+                            break 2;
+                        }
+                    }
+                }
             }
         }
     }
 
     if ($accountId === '' || $apiToken === '') {
-        return null;
+        if ($parseError !== null) {
+            return [
+                'creds' => null,
+                'hint' => $parseError,
+            ];
+        }
+        if ($foundAnyFile) {
+            return [
+                'creds' => null,
+                'hint' => "Found {$foundFileName}, but it is missing account_id or api_token (use return ['account_id' => '...', 'api_token' => '...']; or define CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN).",
+            ];
+        }
+        return [
+            'creds' => null,
+            'hint' => 'No readable cloudflare-config.php or cloudconfig.php found above public_html or inside /imageblocks/ (and server env vars are not set).',
+        ];
     }
 
     if (!preg_match('/^[a-zA-Z0-9_-]{8,64}$/', $accountId)) {
-        return null;
+        return [
+            'creds' => null,
+            'hint' => 'CLOUDFLARE_ACCOUNT_ID format looks invalid (expected your 32-character Cloudflare Account ID without spaces or quotes).',
+        ];
     }
 
     return [
-        'accountId' => $accountId,
-        'apiToken' => $apiToken,
+        'creds' => [
+            'accountId' => $accountId,
+            'apiToken' => $apiToken,
+        ],
+        'hint' => null,
     ];
 }
 
@@ -387,12 +565,16 @@ $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 
 if ($method === 'GET' && ($action === 'models' || $action === '')) {
-    $creds = getCloudflareCredentials();
-    sendJson(200, [
-        'configured' => $creds !== null,
+    $resolved = resolveCloudflareConfig();
+    $payload = [
+        'configured' => $resolved['creds'] !== null,
         'models' => array_values($MODEL_CATALOG),
         'runtime' => 'php',
-    ]);
+    ];
+    if ($resolved['hint'] !== null) {
+        $payload['configHint'] = $resolved['hint'];
+    }
+    sendJson(200, $payload);
 }
 
 if ($method !== 'POST') {
@@ -403,10 +585,11 @@ if (!function_exists('curl_init')) {
     sendJson(500, ['error' => 'PHP cURL extension is required on this server.']);
 }
 
-$creds = getCloudflareCredentials();
+$resolved = resolveCloudflareConfig();
+$creds = $resolved['creds'];
 if ($creds === null) {
     sendJson(503, [
-        'error' => 'Cloudflare Workers AI is not configured on this PHP server. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server environment variables or place cloudflare-config.php above public_html.',
+        'error' => $resolved['hint'] ?: 'Cloudflare Workers AI is not configured on this PHP server.',
         'code' => 'NOT_CONFIGURED',
     ]);
 }

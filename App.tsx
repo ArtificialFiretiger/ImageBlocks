@@ -40,6 +40,7 @@ const App: React.FC = () => {
   // Cloudflare Workers AI shared state
   const [cfModels, setCfModels] = useState<CloudflareImageModel[]>(CLOUDFLARE_IMAGE_MODELS);
   const [cfConfigured, setCfConfigured] = useState<boolean | null>(null);
+  const [cfConfigHint, setCfConfigHint] = useState<string | undefined>(undefined);
   const [cfSettings, setCfSettings] = useState<CloudflareGenerationSettings>(() => {
     const firstModel = CLOUDFLARE_IMAGE_MODELS[0];
     return {
@@ -62,6 +63,7 @@ const App: React.FC = () => {
       if (!active) return;
       setCfModels(data.models);
       setCfConfigured(data.configured);
+      setCfConfigHint(data.configHint);
     });
     return () => {
       active = false;
@@ -351,6 +353,7 @@ const App: React.FC = () => {
             refreshTrigger={refreshHistoryTrigger}
             cloudflareModels={cfModels}
             cloudflareConfigured={cfConfigured}
+            cloudflareConfigHint={cfConfigHint}
             cloudflareSettings={cfSettings}
             onSelectCloudflareModel={handleSelectCloudflareModel}
             onUpdateCloudflareSettings={handleUpdateCloudflareSettings}
@@ -366,6 +369,7 @@ const App: React.FC = () => {
             setPrompt={setPrompt}
             models={cfModels}
             configured={cfConfigured}
+            configHint={cfConfigHint}
             settings={cfSettings}
             onSelectModel={handleSelectCloudflareModel}
             onUpdateSettings={handleUpdateCloudflareSettings}

@@ -14,6 +14,7 @@ interface PromptCanvasProps {
   refreshTrigger?: number;
   cloudflareModels?: CloudflareImageModel[];
   cloudflareConfigured?: boolean | null;
+  cloudflareConfigHint?: string;
   cloudflareSettings?: CloudflareGenerationSettings;
   onSelectCloudflareModel?: (modelId: string) => void;
   onUpdateCloudflareSettings?: (patch: Partial<CloudflareGenerationSettings>) => void;
@@ -32,6 +33,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   refreshTrigger = 0,
   cloudflareModels,
   cloudflareConfigured = null,
+  cloudflareConfigHint,
   cloudflareSettings,
   onSelectCloudflareModel,
   onUpdateCloudflareSettings,
@@ -282,6 +284,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 prompt={prompt}
                 models={cloudflareModels}
                 configured={cloudflareConfigured}
+                configHint={cloudflareConfigHint}
                 settings={cloudflareSettings}
                 onSelectModel={onSelectCloudflareModel}
                 onUpdateSettings={onUpdateCloudflareSettings}
