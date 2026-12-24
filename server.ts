@@ -1034,6 +1034,22 @@ async function startServer(): Promise<void> {
   app.use('/api/cloudflare', cloudflareRouter);
   app.use(`${BASE_PATH}/api/cloudflare`, cloudflareRouter);
 
+  // Serve saved gallery images directly at /gallery/:filename and /imageblocks/gallery/:filename
+  const serveDirectGalleryImage = (req: Request, res: Response) => {
+    const filename = String(req.params.filename || '');
+    const safePath = resolveSafeGalleryPath(filename);
+    if (!safePath || !fs.existsSync(safePath)) {
+      res.status(404).json({ error: 'Image not found.' });
+      return;
+    }
+    res.setHeader('Content-Type', getMimeForFilename(filename));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(safePath);
+  };
+  app.get('/gallery/:filename', serveDirectGalleryImage);
+  app.get(`${BASE_PATH}/gallery/:filename`, serveDirectGalleryImage);
+
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

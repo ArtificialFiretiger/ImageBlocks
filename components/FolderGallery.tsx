@@ -19,11 +19,13 @@ import {
   Archive,
   CheckSquare,
   Square,
+  Link2,
 } from 'lucide-react';
 import { type GalleryImage } from '../types';
 import {
   downloadGalleryAsZip,
   fetchAuthorizedImageBlobUrl,
+  getFullGalleryImageUrl,
   triggerFileDownload,
   type ZipDownloadProgress,
 } from '../services/cloudflare';
@@ -162,6 +164,7 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
   const [deletingFilename, setDeletingFilename] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedUrlId, setCopiedUrlId] = useState<string | null>(null);
   const [selectedFilenames, setSelectedFilenames] = useState<Set<string>>(() => new Set());
   const [zipProgress, setZipProgress] = useState<ZipDownloadProgress | null>(null);
   const [zipMode, setZipMode] = useState<'selected' | 'all' | null>(null);
@@ -292,6 +295,15 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
     if (ok) {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 1800);
+    }
+  };
+
+  const handleCopyUrl = async (filename: string) => {
+    const fullUrl = getFullGalleryImageUrl(filename);
+    const ok = await safeCopyToClipboard(fullUrl);
+    if (ok) {
+      setCopiedUrlId(filename);
+      setTimeout(() => setCopiedUrlId(null), 1800);
     }
   };
 
@@ -808,48 +820,66 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-auto pt-2.5 border-t border-slate-800/80 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setLightboxFilename(item.filename)}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <Eye size={13} />
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerFileDownload(item.downloadUrl, item.filename)}
-                        className="px-2.5 py-1.5 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-xs font-medium text-white flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <Download size={13} />
-                        Download
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onUsePromptInEditor(item.prompt)}
-                        className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-sky-300 transition-colors shrink-0"
-                        title="Load prompt in Editor"
-                        aria-label={`Load prompt for ${item.filename} in Editor`}
-                      >
-                        <ArrowUpRight size={14} />
-                      </button>
-                      {canDelete && (
+                    <div className="mt-auto pt-2.5 border-t border-slate-800/80 space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
-                          disabled={isDeleting}
-                          onClick={() => handleDeleteItem(item.filename)}
-                          className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 disabled:opacity-40 transition-colors shrink-0"
-                          title="Delete from gallery folder"
-                          aria-label={`Delete ${item.filename}`}
+                          onClick={() => setLightboxFilename(item.filename)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-100 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          {isDeleting ? (
-                            <Loader2 size={14} className="animate-spin" />
-                          ) : (
-                            <Trash2 size={14} />
-                          )}
+                          <Eye size={13} />
+                          View
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => triggerFileDownload(item.downloadUrl, item.filename)}
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-xs font-medium text-white flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <Download size={13} />
+                          Download
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(item.filename)}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          title={`Copy full URL: ${getFullGalleryImageUrl(item.filename)}`}
+                          aria-label={`Copy URL for ${item.filename}`}
+                        >
+                          {copiedUrlId === item.filename ? (
+                            <Check size={13} className="text-emerald-400 shrink-0" />
+                          ) : (
+                            <Link2 size={13} className="shrink-0" />
+                          )}
+                          <span>{copiedUrlId === item.filename ? 'URL Copied' : 'Copy URL'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUsePromptInEditor(item.prompt)}
+                          className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-sky-300 transition-colors shrink-0"
+                          title="Load prompt in Editor"
+                          aria-label={`Load prompt for ${item.filename} in Editor`}
+                        >
+                          <ArrowUpRight size={14} />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => handleDeleteItem(item.filename)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 disabled:opacity-40 transition-colors shrink-0"
+                            title="Delete from gallery folder"
+                            aria-label={`Delete ${item.filename}`}
+                          >
+                            {isDeleting ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -959,6 +989,19 @@ export const FolderGallery: React.FC<FolderGalleryProps> = ({
                 >
                   <Download size={15} />
                   Download Original Image
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopyUrl(activeLightboxItem.filename)}
+                  className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  {copiedUrlId === activeLightboxItem.filename ? (
+                    <Check size={14} className="text-emerald-400" />
+                  ) : (
+                    <Link2 size={14} />
+                  )}
+                  {copiedUrlId === activeLightboxItem.filename ? 'URL Copied' : 'Copy URL'}
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">

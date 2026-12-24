@@ -99,6 +99,15 @@ export function resolveGalleryAssetUrl(relativeOrAbsoluteUrl: string): string {
   return `${getBasePath()}${relativeOrAbsoluteUrl.replace(/^\/+/, '')}`;
 }
 
+export function getFullGalleryImageUrl(filename: string): string {
+  const safeFilename = encodeURIComponent(filename.trim());
+  const relPath = `${getBasePath()}gallery/${safeFilename}`;
+  if (typeof window === 'undefined') {
+    return relPath;
+  }
+  return new URL(relPath, window.location.origin).href;
+}
+
 function normalizeGalleryItem(item: GalleryImage): GalleryImage {
   return {
     ...item,
