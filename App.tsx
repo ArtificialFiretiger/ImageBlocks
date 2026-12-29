@@ -10,6 +10,7 @@ import { DroneGenerator } from './components/DroneGenerator';
 import { MarvelGenerator } from './components/MarvelGenerator';
 import { SetsGenerator } from './components/SetsGenerator';
 import { CostumesGenerator } from './components/CostumesGenerator';
+import { CharacterSheetGenerator } from './components/CharacterSheetGenerator';
 import { CloudflareStudio } from './components/CloudflareStudio';
 import { FolderGallery } from './components/FolderGallery';
 import { ImageGenGateModal } from './components/ImageGenGateModal';
@@ -39,7 +40,7 @@ import {
   type ProviderConfigStatus,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard, Shirt } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard, Shirt, ScanFace } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -482,6 +483,9 @@ const App: React.FC = () => {
                   <Shirt size={14} /> Costumes
                 </button>
               </div>
+              <button onClick={() => setViewMode(ViewMode.CHAR_SHEET_GEN)} className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${viewMode === ViewMode.CHAR_SHEET_GEN ? 'bg-teal-600 text-white shadow-lg shadow-teal-600/20' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}`}>
+                <ScanFace size={14} /> Char Sheet
+              </button>
               <button
                 onClick={() => {
                   setViewMode(ViewMode.FOLDER_GALLERY);
@@ -634,6 +638,15 @@ const App: React.FC = () => {
           <SetsGenerator onSaveBlock={handleSaveBlock} onPromptChange={handleExternalPromptGenerated} />
         ) : viewMode === ViewMode.COSTUMES_GEN ? (
           <CostumesGenerator
+            onSaveBlock={handleSaveBlock}
+            onPromptChange={handleExternalPromptGenerated}
+            onOpenInEditor={(text) => {
+              setPrompt(formatPromptForCopy(text));
+              setViewMode(ViewMode.EDITOR);
+            }}
+          />
+        ) : viewMode === ViewMode.CHAR_SHEET_GEN ? (
+          <CharacterSheetGenerator
             onSaveBlock={handleSaveBlock}
             onPromptChange={handleExternalPromptGenerated}
             onOpenInEditor={(text) => {
