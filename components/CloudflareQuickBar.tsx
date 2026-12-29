@@ -13,6 +13,8 @@ import {
   Image as ImageIcon,
   FolderOpen,
   Lock,
+  Tag,
+  X,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -20,7 +22,11 @@ import {
   type ImageProviderId,
 } from '../data/cloudflareModels';
 import { type GeneratedImage } from '../types';
-import { downloadDataUrlImage, type ProviderConfigStatus } from '../services/cloudflare';
+import {
+  downloadDataUrlImage,
+  parseTagInput,
+  type ProviderConfigStatus,
+} from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 
 export interface CloudflareGenerationSettings {
@@ -31,7 +37,121 @@ export interface CloudflareGenerationSettings {
   guidance: number;
   negativePrompt: string;
   seed: string;
+  tags: string;
 }
+
+interface GenerationTagsFieldProps {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  availableTags?: string[];
+  compact?: boolean;
+}
+
+export const GenerationTagsField: React.FC<GenerationTagsFieldProps> = ({
+  id,
+  value,
+  onChange,
+  availableTags = [],
+  compact = false,
+}) => {
+  const activeTags = parseTagInput(value);
+  const activeKeys = new Set(activeTags.map((t) => t.toLowerCase()));
+  const suggestions = availableTags
+    .filter((tag) => !activeKeys.has(tag.toLowerCase()))
+    .slice(0, compact ? 10 : 8);
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    const key = tagToRemove.toLowerCase();
+    const next = activeTags.filter((t) => t.toLowerCase() !== key);
+    onChange(next.join(', '));
+  };
+
+  const handleAddTag = (tagToAdd: string) => {
+    if (activeKeys.has(tagToAdd.toLowerCase()) || activeTags.length >= 30) return;
+    onChange([...activeTags, tagToAdd].join(', '));
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor={id}
+          className={`flex items-center gap-1.5 ${
+            compact
+              ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400'
+              : 'text-xs font-semibold text-slate-300'
+          }`}
+        >
+          <Tag size={11} className="text-sky-400" />
+          Tags (optional)
+        </label>
+        <div className="flex items-center gap-2 text-[11px]">
+          {activeTags.length > 0 && (
+            <>
+              <span className="font-mono text-slate-400 tabular-nums">
+                {activeTags.length} {activeTags.length === 1 ? 'tag' : 'tags'}
+              </span>
+              <button
+                type="button"
+                onClick={() => onChange('')}
+                className="text-slate-400 hover:text-white transition-colors"
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <input
+        id={id}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="e.g. hero, sunset, v2 (comma-separated)"
+        className="w-full bg-slate-950 border border-slate-700 hover:border-slate-600 focus:border-sky-500 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none transition-colors"
+      />
+
+      {activeTags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" aria-label="Selected tags for new image">
+          {activeTags.map((tag) => (
+            <span
+              key={tag.toLowerCase()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[11px] font-medium text-sky-200"
+            >
+              <span>#{tag}</span>
+              <button
+                type="button"
+                onClick={() => handleRemoveTag(tag)}
+                aria-label={`Remove tag ${tag}`}
+                className="text-sky-300/80 hover:text-white transition-colors"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="text-[10px] font-medium text-slate-500">Quick add:</span>
+          {suggestions.map((tag) => (
+            <button
+              key={tag.toLowerCase()}
+              type="button"
+              onClick={() => handleAddTag(tag)}
+              className="px-2 py-0.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-slate-600 text-[10px] text-slate-400 hover:text-slate-100 transition-colors"
+            >
+              + {tag}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface CloudflareQuickBarProps {
   prompt: string;
@@ -40,6 +160,7 @@ interface CloudflareQuickBarProps {
   configHint?: string;
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
+  availableTags?: string[];
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerate: () => void;
@@ -58,6 +179,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   configHint,
   providerStatuses,
   settings,
+  availableTags = [],
   onSelectModel,
   onUpdateSettings,
   onGenerate,
@@ -289,6 +411,14 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
         </div>
       </div>
 
+      <GenerationTagsField
+        id="cf-editor-tags"
+        value={settings.tags}
+        onChange={(tags) => onUpdateSettings({ tags })}
+        availableTags={availableTags}
+        compact
+      />
+
       {selectedModel && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span>{selectedModel.description}</span>
@@ -420,6 +550,18 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             <p className="text-xs font-mono text-slate-300 line-clamp-3 leading-relaxed">
               {latestImage.prompt}
             </p>
+            {latestImage.tags && latestImage.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {latestImage.tags.map((tag) => (
+                  <span
+                    key={tag.toLowerCase()}
+                    className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-medium text-sky-200"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

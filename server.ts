@@ -209,6 +209,7 @@ function saveImageToGallery(
     height?: number;
     seed?: number;
     durationMs: number;
+    tags?: string[];
   }
 ): GallerySidecar {
   ensureGalleryDir();
@@ -223,6 +224,7 @@ function saveImageToGallery(
   const filename = `${id}.${ext}`;
   const imagePath = path.resolve(GALLERY_DIR, filename);
   const sidecarPath = path.resolve(GALLERY_DIR, `${id}.json`);
+  const safeTags = normalizeGalleryTags(meta.tags);
 
   fs.writeFileSync(imagePath, buffer);
   const sidecar: GallerySidecar = {
@@ -239,6 +241,7 @@ function saveImageToGallery(
     durationMs: meta.durationMs,
     sizeBytes: buffer.byteLength,
     createdAt: now.getTime(),
+    ...(safeTags.length > 0 ? { tags: safeTags } : {}),
   };
   fs.writeFileSync(sidecarPath, JSON.stringify(sidecar, null, 2), 'utf8');
   return sidecar;
@@ -251,6 +254,7 @@ function normalizeGalleryTags(raw: unknown): string[] {
   for (const entry of raw) {
     if (typeof entry !== 'string') continue;
     const cleaned = entry
+      .trim()
       .replace(/^#+/, '')
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -743,8 +747,9 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     return;
   }
 
-  const { model, prompt, negativePrompt, width, height, aspectRatio, steps, guidance, seed } =
+  const { model, prompt, negativePrompt, width, height, aspectRatio, steps, guidance, seed, tags } =
     rawBody as Record<string, unknown>;
+  const safeTags = normalizeGalleryTags(tags);
 
   if (typeof model !== 'string' || !Object.prototype.hasOwnProperty.call(CLOUDFLARE_MODEL_MAP, model)) {
     res.status(400).json({ error: 'Selected model is not in the supported image model catalog.' });
@@ -938,6 +943,7 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
         height: outHeight,
         seed: safeSeed,
         durationMs,
+        tags: safeTags,
       });
       res.json({
         imageUrl: `data:${mime};base64,${imgBuffer.toString('base64')}`,
@@ -1047,6 +1053,7 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
         height: modelDef.supportsDimensions ? safeHeight : undefined,
         seed: modelDef.supportsSeed ? safeSeed : undefined,
         durationMs,
+        tags: safeTags,
       });
       res.json({
         imageUrl: `data:${directMime};base64,${base64}`,
@@ -1100,6 +1107,7 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
       height: modelDef.supportsDimensions ? safeHeight : undefined,
       seed: modelDef.supportsSeed ? safeSeed : undefined,
       durationMs,
+      tags: safeTags,
     });
     res.json({
       imageUrl: `data:${detectedMime};base64,${cleanedBase64}`,

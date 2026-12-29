@@ -49,6 +49,7 @@ export interface GeneratedImage {
   width?: number;
   height?: number;
   durationMs?: number;
+  tags?: string[];
 }
 
 export interface SavedImage extends GeneratedImage {

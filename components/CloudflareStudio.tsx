@@ -22,7 +22,7 @@ import {
 import { type GeneratedImage } from '../types';
 import { downloadDataUrlImage, type ProviderConfigStatus } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
-import { type CloudflareGenerationSettings } from './CloudflareQuickBar';
+import { GenerationTagsField, type CloudflareGenerationSettings } from './CloudflareQuickBar';
 
 interface CloudflareStudioProps {
   prompt: string;
@@ -32,6 +32,7 @@ interface CloudflareStudioProps {
   configHint?: string;
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
+  availableTags?: string[];
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerate: () => void;
@@ -51,6 +52,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   configHint,
   providerStatuses,
   settings,
+  availableTags = [],
   onSelectModel,
   onUpdateSettings,
   onGenerate,
@@ -389,6 +391,15 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
               </div>
             )}
 
+            <div className="pt-2 border-t border-slate-800">
+              <GenerationTagsField
+                id="cf-studio-tags"
+                value={settings.tags}
+                onChange={(tags) => onUpdateSettings({ tags })}
+                availableTags={availableTags}
+              />
+            </div>
+
             {error && (
               <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
                 <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
@@ -455,6 +466,18 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                     <p className="text-[11px] font-mono text-slate-400 line-clamp-3 leading-relaxed">
                       {img.prompt}
                     </p>
+                    {img.tags && img.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {img.tags.map((tag) => (
+                          <span
+                            key={tag.toLowerCase()}
+                            className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-medium text-sky-200"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="mt-auto pt-2 flex flex-wrap gap-1.5">
                       <button
                         type="button"

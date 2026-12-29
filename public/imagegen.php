@@ -917,6 +917,8 @@ function saveImageToGallery(string $binaryBytes, string $mime, array $meta): ?ar
         return null;
     }
 
+    $safeTags = isset($meta['tags']) ? normalizeGalleryTags($meta['tags']) : [];
+
     $sidecar = [
         'id' => $id,
         'filename' => $filename,
@@ -931,6 +933,7 @@ function saveImageToGallery(string $binaryBytes, string $mime, array $meta): ?ar
         'durationMs' => isset($meta['durationMs']) ? (int) $meta['durationMs'] : null,
         'sizeBytes' => strlen($binaryBytes),
         'createdAt' => $nowMs,
+        'tags' => count($safeTags) > 0 ? $safeTags : null,
     ];
 
     $cleanSidecar = array_filter($sidecar, static function ($v): bool {
@@ -1458,6 +1461,8 @@ if (isset($rawBody['negativePrompt']) && is_string($rawBody['negativePrompt'])) 
     }
 }
 
+$safeTags = isset($rawBody['tags']) ? normalizeGalleryTags($rawBody['tags']) : [];
+
 $safeWidth = (int) (round(clampInt($rawBody['width'] ?? 1024, 256, 1536, 1024) / 16) * 16);
 $safeHeight = (int) (round(clampInt($rawBody['height'] ?? 1024, 256, 1536, 1024) / 16) * 16);
 $safeSteps = clampInt($rawBody['steps'] ?? $modelDef['defaultSteps'], $modelDef['minSteps'], $modelDef['maxSteps'], $modelDef['defaultSteps']);
@@ -1663,6 +1668,7 @@ if ($isPruna) {
         'height' => $outHeight,
         'seed' => $safeSeed,
         'durationMs' => $durationMs,
+        'tags' => $safeTags,
     ]);
     $resPayload = [
         'imageUrl' => "data:{$mime};base64," . base64_encode($imgBytes),
@@ -1813,6 +1819,7 @@ if ($directMime !== null) {
         'height' => $modelDef['supportsDimensions'] ? $safeHeight : null,
         'seed' => $modelDef['supportsSeed'] ? $safeSeed : null,
         'durationMs' => $durationMs,
+        'tags' => $safeTags,
     ]);
     $resPayload = [
         'imageUrl' => "data:{$directMime};base64,{$base64}",
@@ -1861,6 +1868,7 @@ $savedItem = is_string($decodedBytes) && $decodedBytes !== ''
         'height' => $modelDef['supportsDimensions'] ? $safeHeight : null,
         'seed' => $modelDef['supportsSeed'] ? $safeSeed : null,
         'durationMs' => $durationMs,
+        'tags' => $safeTags,
     ])
     : null;
 

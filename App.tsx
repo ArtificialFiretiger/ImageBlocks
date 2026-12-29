@@ -30,6 +30,7 @@ import {
   fetchGalleryImages,
   deleteGalleryImage,
   updateGalleryImageTags,
+  parseTagInput,
   fetchImageGenAuthStatus,
   setupImageGenPassword,
   unlockImageGen,
@@ -75,6 +76,7 @@ const App: React.FC = () => {
       guidance: firstModel.defaultGuidance,
       negativePrompt: '',
       seed: '',
+      tags: '',
     };
   });
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
@@ -176,6 +178,7 @@ const App: React.FC = () => {
     setGenerationError(null);
     try {
       const parsedSeed = cfSettings.seed.trim() !== '' ? Number(cfSettings.seed) : undefined;
+      const parsedTags = parseTagInput(cfSettings.tags);
       const matchedPreset = CLOUDFLARE_RESOLUTION_PRESETS.find(
         (p) => p.width === cfSettings.width && p.height === cfSettings.height
       );
@@ -189,7 +192,14 @@ const App: React.FC = () => {
         steps: cfSettings.steps,
         guidance: cfSettings.guidance,
         seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
+        tags: parsedTags.length > 0 ? parsedTags : undefined,
       });
+      const resolvedTags =
+        result.galleryItem?.tags && result.galleryItem.tags.length > 0
+          ? result.galleryItem.tags
+          : parsedTags.length > 0
+            ? parsedTags
+            : undefined;
       const item: GeneratedImage = {
         url: result.imageUrl,
         prompt: cleanPrompt,
@@ -200,6 +210,7 @@ const App: React.FC = () => {
         height: result.height,
         seed: result.seed,
         durationMs: result.durationMs,
+        tags: resolvedTags,
       };
       setGeneratedImages((prev) => [item, ...prev].slice(0, 24));
       if (result.galleryItem) {
@@ -311,6 +322,19 @@ const App: React.FC = () => {
   }, [loadBlocks]);
 
   const availableTags = useMemo(() => Array.from(new Set(blocks.map(b => b.tag))).sort(), [blocks]);
+
+  const availableGalleryTags = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of galleryItems) {
+      for (const rawTag of item.tags || []) {
+        const clean = rawTag.trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!map.has(key)) map.set(key, clean);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [galleryItems]);
 
   const handleSaveBlock = async (data: BlockFormData) => {
     try {
@@ -532,6 +556,7 @@ const App: React.FC = () => {
             cloudflareConfigHint={cfConfigHint}
             providerStatuses={providerStatuses}
             cloudflareSettings={cfSettings}
+            availableGalleryTags={availableGalleryTags}
             onSelectCloudflareModel={handleSelectCloudflareModel}
             onUpdateCloudflareSettings={handleUpdateCloudflareSettings}
             onGenerateImage={handleGenerateImage}
@@ -553,6 +578,7 @@ const App: React.FC = () => {
             configHint={cfConfigHint}
             providerStatuses={providerStatuses}
             settings={cfSettings}
+            availableTags={availableGalleryTags}
             onSelectModel={handleSelectCloudflareModel}
             onUpdateSettings={handleUpdateCloudflareSettings}
             onGenerate={handleGenerateImage}

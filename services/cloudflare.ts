@@ -40,6 +40,7 @@ export interface CloudflareGenerateRequest {
   steps?: number;
   guidance?: number;
   seed?: number;
+  tags?: string[];
 }
 
 export interface CloudflareGenerateResponse {
@@ -121,6 +122,28 @@ function normalizeGalleryItem(item: GalleryImage): GalleryImage {
     downloadUrl: resolveGalleryAssetUrl(item.downloadUrl),
     tags,
   };
+}
+
+export function parseTagInput(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(',')) {
+    const cleaned = part
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned);
+    if (result.length >= 30) break;
+  }
+  return result;
 }
 
 async function fetchModelsFromEndpoint(url: string): Promise<CloudflareModelsResponse | null> {

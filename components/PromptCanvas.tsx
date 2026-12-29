@@ -21,6 +21,7 @@ interface PromptCanvasProps {
   cloudflareConfigHint?: string;
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   cloudflareSettings?: CloudflareGenerationSettings;
+  availableGalleryTags?: string[];
   onSelectCloudflareModel?: (modelId: string) => void;
   onUpdateCloudflareSettings?: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerateImage?: () => void;
@@ -45,6 +46,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   cloudflareConfigHint,
   providerStatuses,
   cloudflareSettings,
+  availableGalleryTags,
   onSelectCloudflareModel,
   onUpdateCloudflareSettings,
   onGenerateImage,
@@ -299,6 +301,7 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 configHint={cloudflareConfigHint}
                 providerStatuses={providerStatuses}
                 settings={cloudflareSettings}
+                availableTags={availableGalleryTags}
                 onSelectModel={onSelectCloudflareModel}
                 onUpdateSettings={onUpdateCloudflareSettings}
                 onGenerate={onGenerateImage}
