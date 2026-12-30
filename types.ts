@@ -102,7 +102,8 @@ export enum ViewMode {
   MARVEL_GEN = 'MARVEL_GEN',
   SETS_GEN = 'SETS_GEN',
   COSTUMES_GEN = 'COSTUMES_GEN',
-  CHAR_SHEET_GEN = 'CHAR_SHEET_GEN'
+  CHAR_SHEET_GEN = 'CHAR_SHEET_GEN',
+  PROPS_GEN = 'PROPS_GEN'
 }
 
 // Define the AIStudio interface to satisfy global type requirements and resolve property type mismatch
