@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Cloud,
   Sparkles,
@@ -183,6 +183,7 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
   const [localError, setLocalError] = useState<string | null>(null);
   const [showGalleryPicker, setShowGalleryPicker] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
+  const [selectedGalleryTag, setSelectedGalleryTag] = useState<string>('all');
   const [previewRef, setPreviewRef] = useState<ReferenceImageItem | null>(null);
 
   if (!model.supportsReferenceImages) {
@@ -293,13 +294,40 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
     ]);
   };
 
-  const normalizedQuery = gallerySearch.trim().toLowerCase();
-  const filteredGallery = normalizedQuery
-    ? galleryItems.filter((g) => {
-        const hay = `${g.filename} ${g.prompt || ''} ${(g.tags || []).join(' ')}`.toLowerCase();
-        return hay.includes(normalizedQuery);
-      })
-    : galleryItems;
+  const galleryTagOptions = useMemo(() => {
+    const map = new Map<string, { label: string; key: string; count: number }>();
+    galleryItems.forEach((item) => {
+      const seenInItem = new Set<string>();
+      (item.tags || []).forEach((rawTag) => {
+        const cleaned = rawTag.trim();
+        if (!cleaned) return;
+        const key = cleaned.toLowerCase();
+        if (seenInItem.has(key)) return;
+        seenInItem.add(key);
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { label: cleaned, key, count: 1 });
+        }
+      });
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [galleryItems]);
+
+  const rawQuery = gallerySearch.trim().toLowerCase();
+  const normalizedQuery = rawQuery.startsWith('#') ? rawQuery.slice(1).trim() : rawQuery;
+  const filteredGallery = galleryItems.filter((g) => {
+    if (selectedGalleryTag !== 'all') {
+      const itemTagKeys = (g.tags || []).map((t) => t.trim().toLowerCase());
+      if (!itemTagKeys.includes(selectedGalleryTag)) return false;
+    }
+    if (normalizedQuery) {
+      const hay = `${g.filename} ${g.prompt || ''} ${(g.tags || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(normalizedQuery)) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-2">
@@ -525,55 +553,59 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
               </button>
             </div>
 
-            <div className="p-3 border-b border-slate-800 bg-slate-950/50">
+            <div className="p-3 border-b border-slate-800 bg-slate-950/50 space-y-2.5">
               <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
                 <input
                   type="text"
                   value={gallerySearch}
                   onChange={(e) => setGallerySearch(e.target.value)}
                   placeholder="Search by prompt, tag, or filename..."
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-9 pr-8 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
                 />
+                {gallerySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setGallerySearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
-            </div>
 
-            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-              {filteredGallery.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-10">No matching images found in gallery/.</p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {filteredGallery.map((gItem) => {
-                    const selectedIdx = items.findIndex((i) => i.galleryFilename === gItem.filename);
-                    const isSelected = selectedIdx >= 0;
-                    const badgeLabel = isPruna ? `@image${selectedIdx + 1}` : `input ${selectedIdx}`;
+              {galleryTagOptions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter reference images by tag">
+                  <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1 mr-0.5">
+                    <Tag size={12} className="text-sky-400" />
+                    Tags:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGalleryTag('all')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${
+                      selectedGalleryTag === 'all'
+                        ? 'bg-sky-600 border-sky-500 text-white'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {galleryTagOptions.map((opt) => {
+                    const active = selectedGalleryTag === opt.key;
                     return (
                       <button
-                        key={gItem.filename}
+                        key={opt.key}
                         type="button"
-                        onClick={() => handleToggleGalleryItem(gItem)}
-                        className={`text-left rounded-lg overflow-hidden border transition-all flex flex-col ${
-                          isSelected
-                            ? 'border-sky-400 bg-sky-950/40 ring-1 ring-sky-400/60'
-                            : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+                        onClick={() => setSelectedGalleryTag(active ? 'all' : opt.key)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors tabular-nums ${
+                          active
+                            ? 'bg-sky-600 border-sky-500 text-white'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-sky-500/50'
                         }`}
                       >
-                        <div className="relative aspect-square bg-slate-900 overflow-hidden w-full">
-                          <img
-                            src={gItem.url}
-                            alt={gItem.prompt || gItem.filename}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                          {isSelected && (
-                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-mono font-bold shadow">
-                              {badgeLabel}
-                            </span>
-                          )}
-                        </div>
-                        <div className="p-2 text-[10px] text-slate-400 truncate font-mono">
-                          {gItem.filename}
-                        </div>
+                        #{opt.label} <span className="opacity-70">({opt.count})</span>
                       </button>
                     );
                   })}
@@ -581,7 +613,95 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
               )}
             </div>
 
-            <div className="p-3 border-t border-slate-800 flex items-center justify-end gap-2 bg-slate-950/60">
+            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+              {filteredGallery.length === 0 ? (
+                <div className="text-xs text-slate-500 text-center py-10 space-y-2">
+                  <p>No matching images found in gallery/.</p>
+                  {(selectedGalleryTag !== 'all' || gallerySearch) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGalleryTag('all');
+                        setGallerySearch('');
+                      }}
+                      className="px-3 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold transition-colors"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {filteredGallery.map((gItem) => {
+                    const selectedIdx = items.findIndex((i) => i.galleryFilename === gItem.filename);
+                    const isSelected = selectedIdx >= 0;
+                    const badgeLabel = isPruna ? `@image${selectedIdx + 1}` : `input ${selectedIdx}`;
+                    const itemTags = (gItem.tags || []).map((t) => t.trim()).filter(Boolean);
+                    return (
+                      <div
+                        key={gItem.filename}
+                        className={`rounded-lg overflow-hidden border transition-all flex flex-col ${
+                          isSelected
+                            ? 'border-sky-400 bg-sky-950/40 ring-1 ring-sky-400/60'
+                            : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleGalleryItem(gItem)}
+                          className="text-left flex flex-col w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500"
+                        >
+                          <div className="relative aspect-square bg-slate-900 overflow-hidden w-full">
+                            <img
+                              src={gItem.url}
+                              alt={gItem.prompt || gItem.filename}
+                              className="w-full h-full object-cover"
+                              loading="lazy"
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-mono font-bold shadow">
+                                {badgeLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="px-2 pt-2 pb-1 text-[10px] text-slate-400 truncate font-mono w-full">
+                            {gItem.filename}
+                          </div>
+                        </button>
+                        {itemTags.length > 0 && (
+                          <div className="px-2 pb-2 flex flex-wrap gap-1">
+                            {itemTags.map((tag) => {
+                              const tagKey = tag.toLowerCase();
+                              const isFilterActive = selectedGalleryTag === tagKey;
+                              return (
+                                <button
+                                  key={`${gItem.filename}-${tagKey}`}
+                                  type="button"
+                                  onClick={() => setSelectedGalleryTag(isFilterActive ? 'all' : tagKey)}
+                                  title={isFilterActive ? `Clear #${tag} filter` : `Filter by #${tag}`}
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-medium border transition-colors ${
+                                    isFilterActive
+                                      ? 'bg-sky-600 border-sky-500 text-white'
+                                      : 'bg-slate-900 border-slate-800 text-sky-300/90 hover:border-sky-500/50 hover:text-white'
+                                  }`}
+                                >
+                                  #{tag}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-slate-800 flex items-center justify-between gap-2 bg-slate-950/60">
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                Showing {filteredGallery.length} of {galleryItems.length}
+              </span>
               <button
                 type="button"
                 onClick={() => setShowGalleryPicker(false)}
