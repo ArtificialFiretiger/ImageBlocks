@@ -37,8 +37,8 @@ export interface CloudflareResolutionPreset {
 }
 
 export const CLOUDFLARE_RESOLUTION_PRESETS: CloudflareResolutionPreset[] = [
-  { id: '1:1', ratio: '1:1', label: '1:1 (1024×1024)', width: 1024, height: 1024, boxClass: 'w-3.5 h-3.5' },
   { id: '16:9', ratio: '16:9', label: '16:9 (1280×720)', width: 1280, height: 720, boxClass: 'w-4 h-2.5' },
+  { id: '1:1', ratio: '1:1', label: '1:1 (1024×1024)', width: 1024, height: 1024, boxClass: 'w-3.5 h-3.5' },
   { id: '9:16', ratio: '9:16', label: '9:16 (720×1280)', width: 720, height: 1280, boxClass: 'w-2.5 h-4' },
   { id: '4:3', ratio: '4:3', label: '4:3 (1024×768)', width: 1024, height: 768, boxClass: 'w-4 h-3' },
   { id: '3:4', ratio: '3:4', label: '3:4 (768×1024)', width: 768, height: 1024, boxClass: 'w-3 h-4' },

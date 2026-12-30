@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  Eye,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -35,6 +36,7 @@ import {
   type ReferenceImageItem,
 } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
+import { ImageViewerModal } from './ImageViewerModal';
 
 export interface CloudflareGenerationSettings {
   selectedModelId: string;
@@ -181,6 +183,7 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
   const [localError, setLocalError] = useState<string | null>(null);
   const [showGalleryPicker, setShowGalleryPicker] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
+  const [previewRef, setPreviewRef] = useState<ReferenceImageItem | null>(null);
 
   if (!model.supportsReferenceImages) {
     return null;
@@ -406,17 +409,32 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
                 className="group relative rounded-lg overflow-hidden border border-slate-700 bg-slate-950 flex flex-col"
               >
                 <div className="relative aspect-square bg-slate-900 overflow-hidden">
-                  <img
-                    src={ref.previewUrl}
-                    alt={ref.name}
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700 text-[9px] font-mono font-bold text-sky-300">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRef(ref)}
+                    className="w-full h-full block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 cursor-pointer"
+                    aria-label={`View reference image ${ref.name}`}
+                  >
+                    <img
+                      src={ref.previewUrl}
+                      alt={ref.name}
+                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    />
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-events-none">
+                      <span className="p-1.5 rounded-full bg-slate-950/85 border border-slate-700 text-white">
+                        <Eye size={13} />
+                      </span>
+                    </span>
+                  </button>
+                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700 text-[9px] font-mono font-bold text-sky-300 pointer-events-none">
                     {label}
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleRemove(ref.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(ref.id);
+                    }}
                     aria-label={`Remove reference image ${ref.name}`}
                     className="absolute top-1 right-1 p-1 rounded bg-slate-950/85 hover:bg-red-900/90 border border-slate-700 text-slate-300 hover:text-white transition-colors"
                   >
@@ -575,6 +593,21 @@ export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
           </div>
         </div>
       )}
+
+      <ImageViewerModal
+        image={
+          previewRef
+            ? {
+                url: previewRef.previewUrl,
+                title: previewRef.name,
+                filename: previewRef.name,
+                width: previewRef.width,
+                height: previewRef.height,
+              }
+            : null
+        }
+        onClose={() => setPreviewRef(null)}
+      />
     </div>
   );
 };
@@ -624,6 +657,7 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
 }) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [viewingLatest, setViewingLatest] = useState(false);
 
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
   const selectedProviderId: ImageProviderId =
@@ -971,13 +1005,24 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
 
       {latestImage && (
         <div className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row gap-4 items-start">
-          <div className="w-full sm:w-44 aspect-square rounded-lg overflow-hidden border border-slate-700 bg-slate-950 shrink-0 flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => setViewingLatest(true)}
+            aria-label="View generated image full size"
+            className="group relative w-full sm:w-44 aspect-square rounded-lg overflow-hidden border border-slate-700 hover:border-sky-500/70 bg-slate-950 shrink-0 flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+          >
             <img
               src={latestImage.url}
               alt={latestImage.prompt}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
             />
-          </div>
+            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-events-none">
+              <span className="px-2.5 py-1 rounded-md bg-slate-950/90 border border-slate-700 text-[11px] font-semibold text-white flex items-center gap-1.5 shadow">
+                <Eye size={13} className="text-sky-400" />
+                View
+              </span>
+            </span>
+          </button>
           <div className="flex-1 min-w-0 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-white flex items-center gap-1.5">
@@ -1013,6 +1058,14 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() => setViewingLatest(true)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
+              >
+                <Eye size={13} />
+                View
+              </button>
+              <button
+                type="button"
                 onClick={() => downloadDataUrlImage(latestImage.url, latestImage.modelName || 'cloudflare-image')}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
               >
@@ -1031,6 +1084,12 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
           </div>
         </div>
       )}
+
+      <ImageViewerModal
+        image={viewingLatest && latestImage ? latestImage : null}
+        onClose={() => setViewingLatest(false)}
+        onOpenFolderGallery={onOpenFolderGallery}
+      />
     </div>
   );
 };

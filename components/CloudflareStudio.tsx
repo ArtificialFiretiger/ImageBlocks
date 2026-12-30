@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   FolderOpen,
+  Eye,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
@@ -31,6 +32,7 @@ import {
   ReferenceImagesField,
   type CloudflareGenerationSettings,
 } from './CloudflareQuickBar';
+import { ImageViewerModal } from './ImageViewerModal';
 
 interface CloudflareStudioProps {
   prompt: string;
@@ -79,6 +81,7 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
 }) => {
   const [copiedKey, setCopiedKey] = useState<number | null>(null);
   const [providerFilter, setProviderFilter] = useState<'all' | ImageProviderId>('all');
+  const [viewingIndex, setViewingIndex] = useState<number | null>(null);
 
   const selectedModel = models.find((m) => m.id === settings.selectedModelId) || models[0];
   const selectedProviderId: ImageProviderId =
@@ -474,18 +477,29 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {images.map((img) => (
+              {images.map((img, idx) => (
                 <div
                   key={img.timestamp}
                   className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-lg"
                 >
-                  <div className="aspect-square bg-slate-950 overflow-hidden flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setViewingIndex(idx)}
+                    aria-label={`View generated image ${idx + 1} full size`}
+                    className="group relative aspect-square bg-slate-950 overflow-hidden flex items-center justify-center w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500"
+                  >
                     <img
                       src={img.url}
                       alt={img.prompt}
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
                     />
-                  </div>
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-events-none">
+                      <span className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 shadow">
+                        <Eye size={14} className="text-sky-400" />
+                        View Image
+                      </span>
+                    </span>
+                  </button>
                   <div className="p-3.5 space-y-2.5 flex-1 flex flex-col">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-bold text-slate-100 truncate">
@@ -540,7 +554,14 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteImage(img.timestamp)}
+                        onClick={() => {
+                          if (viewingIndex === idx) {
+                            setViewingIndex(null);
+                          } else if (viewingIndex !== null && viewingIndex > idx) {
+                            setViewingIndex(viewingIndex - 1);
+                          }
+                          onDeleteImage(img.timestamp);
+                        }}
                         className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 transition-colors"
                         title="Remove image"
                         aria-label="Remove generated image"
@@ -555,6 +576,17 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
           )}
         </div>
       </div>
+
+      <ImageViewerModal
+        image={viewingIndex !== null && images[viewingIndex] ? images[viewingIndex] : null}
+        onClose={() => setViewingIndex(null)}
+        hasPrev={viewingIndex !== null && viewingIndex > 0}
+        hasNext={viewingIndex !== null && viewingIndex < images.length - 1}
+        onPrev={() => setViewingIndex((i) => (i !== null && i > 0 ? i - 1 : i))}
+        onNext={() => setViewingIndex((i) => (i !== null && i < images.length - 1 ? i + 1 : i))}
+        onUsePromptInEditor={onUsePromptInEditor}
+        onOpenFolderGallery={onOpenFolderGallery}
+      />
     </div>
   );
 };

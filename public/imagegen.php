@@ -1678,8 +1678,8 @@ if (isset($rawBody['negativePrompt']) && is_string($rawBody['negativePrompt'])) 
 
 $safeTags = isset($rawBody['tags']) ? normalizeGalleryTags($rawBody['tags']) : [];
 
-$safeWidth = (int) (round(clampInt($rawBody['width'] ?? 1024, 256, 1536, 1024) / 16) * 16);
-$safeHeight = (int) (round(clampInt($rawBody['height'] ?? 1024, 256, 1536, 1024) / 16) * 16);
+$safeWidth = (int) (round(clampInt($rawBody['width'] ?? 1280, 256, 1536, 1280) / 16) * 16);
+$safeHeight = (int) (round(clampInt($rawBody['height'] ?? 720, 256, 1536, 720) / 16) * 16);
 $safeSteps = clampInt($rawBody['steps'] ?? $modelDef['defaultSteps'], $modelDef['minSteps'], $modelDef['maxSteps'], $modelDef['defaultSteps']);
 $safeGuidance = clampFloat($rawBody['guidance'] ?? $modelDef['defaultGuidance'], 1.0, 20.0, (float) $modelDef['defaultGuidance']);
 

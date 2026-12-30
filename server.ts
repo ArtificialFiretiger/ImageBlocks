@@ -952,8 +952,8 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
       : undefined;
 
   // Snap dimensions to multiples of 16 within safe range
-  const safeWidth = Math.round(clampInt(width, 256, 1536, 1024) / 16) * 16;
-  const safeHeight = Math.round(clampInt(height, 256, 1536, 1024) / 16) * 16;
+  const safeWidth = Math.round(clampInt(width, 256, 1536, 1280) / 16) * 16;
+  const safeHeight = Math.round(clampInt(height, 256, 1536, 720) / 16) * 16;
   const safeSteps = clampInt(steps, modelDef.minSteps, modelDef.maxSteps, modelDef.defaultSteps);
   const safeGuidance = clampFloat(guidance, 1, 20, modelDef.defaultGuidance);
 

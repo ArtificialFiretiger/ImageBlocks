@@ -73,8 +73,8 @@ const App: React.FC = () => {
     const firstModel = ALL_IMAGE_MODELS[0];
     return {
       selectedModelId: DEFAULT_CLOUDFLARE_MODEL_ID,
-      width: 1024,
-      height: 1024,
+      width: 1280,
+      height: 720,
       steps: firstModel.defaultSteps,
       guidance: firstModel.defaultGuidance,
       negativePrompt: '',
