@@ -19,10 +19,18 @@ import {
   type CloudflareImageModel,
   type ImageProviderId,
 } from '../data/cloudflareModels';
-import { type GeneratedImage } from '../types';
-import { downloadDataUrlImage, type ProviderConfigStatus } from '../services/cloudflare';
+import { type GalleryImage, type GeneratedImage } from '../types';
+import {
+  downloadDataUrlImage,
+  type ProviderConfigStatus,
+  type ReferenceImageItem,
+} from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
-import { GenerationTagsField, type CloudflareGenerationSettings } from './CloudflareQuickBar';
+import {
+  GenerationTagsField,
+  ReferenceImagesField,
+  type CloudflareGenerationSettings,
+} from './CloudflareQuickBar';
 
 interface CloudflareStudioProps {
   prompt: string;
@@ -33,6 +41,9 @@ interface CloudflareStudioProps {
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
   availableTags?: string[];
+  galleryItems?: GalleryImage[];
+  referenceImages?: ReferenceImageItem[];
+  onChangeReferenceImages?: (items: ReferenceImageItem[]) => void;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerate: () => void;
@@ -53,6 +64,9 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
   providerStatuses,
   settings,
   availableTags = [],
+  galleryItems = [],
+  referenceImages = [],
+  onChangeReferenceImages,
   onSelectModel,
   onUpdateSettings,
   onGenerate,
@@ -80,7 +94,13 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
       ? models
       : models.filter((m) => (m.apiProvider === 'pruna' ? 'pruna' : 'cloudflare') === providerFilter);
 
-  const canGenerate = Boolean(prompt.trim()) && !isGenerating;
+  const maxRefCount = selectedModel?.supportsReferenceImages ? (selectedModel.maxReferenceImages ?? 0) : 0;
+  const refCountInvalid =
+    Boolean(selectedModel?.supportsReferenceImages) &&
+    ((Boolean(selectedModel?.requiresReferenceImages) && referenceImages.length === 0) ||
+      referenceImages.length > maxRefCount);
+
+  const canGenerate = Boolean(prompt.trim()) && !isGenerating && !refCountInvalid;
   const activePreset =
     CLOUDFLARE_RESOLUTION_PRESETS.find(
       (p) => p.width === settings.width && p.height === settings.height
@@ -223,6 +243,9 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                       {model.supportsSteps && <span>• steps</span>}
                       {model.supportsNegativePrompt && <span>• neg</span>}
                       {model.supportsSeed && <span>• seed</span>}
+                      {model.supportsReferenceImages && (
+                        <span className="text-sky-400">• refs ({model.maxReferenceImages ?? 1})</span>
+                      )}
                     </div>
                   </button>
                 );
@@ -388,6 +411,17 @@ export const CloudflareStudio: React.FC<CloudflareStudioProps> = ({
                     />
                   </div>
                 )}
+              </div>
+            )}
+
+            {selectedModel?.supportsReferenceImages && onChangeReferenceImages && (
+              <div className="pt-2 border-t border-slate-800">
+                <ReferenceImagesField
+                  model={selectedModel}
+                  items={referenceImages}
+                  onChange={onChangeReferenceImages}
+                  galleryItems={galleryItems}
+                />
               </div>
             )}
 

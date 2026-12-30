@@ -30,6 +30,24 @@ export interface ImageGenUnlockResponse {
   token: string;
 }
 
+export interface ReferenceImageItem {
+  id: string;
+  name: string;
+  mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  previewUrl: string;
+  dataUrl?: string;
+  galleryFilename?: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+}
+
+export interface ReferenceImagePayload {
+  dataUrl?: string;
+  galleryFilename?: string;
+  name?: string;
+}
+
 export interface CloudflareGenerateRequest {
   model: string;
   prompt: string;
@@ -41,6 +59,7 @@ export interface CloudflareGenerateRequest {
   guidance?: number;
   seed?: number;
   tags?: string[];
+  referenceImages?: ReferenceImagePayload[];
 }
 
 export interface CloudflareGenerateResponse {
@@ -654,6 +673,92 @@ export async function downloadGalleryAsZip(
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
 
   return { addedCount, failedCount, zipFilename };
+}
+
+const SUPPORTED_REF_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_ENCODED_REF_BYTES = 4 * 1024 * 1024;
+
+function estimateDataUrlBytes(dataUrl: string): number {
+  const comma = dataUrl.indexOf(',');
+  if (comma === -1) return 0;
+  const b64Len = dataUrl.length - comma - 1;
+  return Math.floor((b64Len * 3) / 4);
+}
+
+export async function fileToReferenceImage(
+  file: File,
+  maxDimension = 1024
+): Promise<ReferenceImageItem> {
+  if (!SUPPORTED_REF_MIMES.has(file.type)) {
+    throw new Error(`"${file.name}" must be a PNG, JPEG, or WebP image.`);
+  }
+  if (file.size === 0 || file.size > MAX_UPLOAD_FILE_BYTES) {
+    throw new Error(`"${file.name}" must be smaller than 15 MB.`);
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Unable to read "${file.name}".`));
+      el.src = objectUrl;
+    });
+
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (natW <= 0 || natH <= 0) {
+      throw new Error(`"${file.name}" has invalid image dimensions.`);
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(natW, natH));
+    const outW = Math.max(1, Math.round(natW * scale));
+    const outH = Math.max(1, Math.round(natH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Browser canvas is unavailable to prepare the reference image.');
+    }
+    ctx.drawImage(img, 0, 0, outW, outH);
+
+    let mime: 'image/png' | 'image/jpeg' | 'image/webp' =
+      file.type === 'image/jpeg'
+        ? 'image/jpeg'
+        : file.type === 'image/webp'
+          ? 'image/webp'
+          : 'image/png';
+    let dataUrl =
+      mime === 'image/png'
+        ? canvas.toDataURL('image/png')
+        : canvas.toDataURL(mime, 0.9);
+
+    if (estimateDataUrlBytes(dataUrl) > MAX_ENCODED_REF_BYTES - 256 * 1024) {
+      mime = 'image/jpeg';
+      dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    }
+    const approxBytes = estimateDataUrlBytes(dataUrl);
+    if (approxBytes === 0 || approxBytes > MAX_ENCODED_REF_BYTES) {
+      throw new Error(`"${file.name}" is still too large after resizing (max 4 MB).`);
+    }
+
+    const id = `ref_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return {
+      id,
+      name: file.name,
+      mime,
+      previewUrl: dataUrl,
+      dataUrl,
+      width: outW,
+      height: outH,
+      sizeBytes: approxBytes,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export function downloadDataUrlImage(dataUrl: string, filenamePrefix: string): void {

@@ -38,6 +38,7 @@ import {
   unlockImageGen,
   clearImageGenSessionToken,
   type ProviderConfigStatus,
+  type ReferenceImageItem,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
 import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard, Shirt, ScanFace } from 'lucide-react';
@@ -84,6 +85,7 @@ const App: React.FC = () => {
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
+  const [referenceImages, setReferenceImages] = useState<ReferenceImageItem[]>([]);
 
   // Folder Gallery state persisted in gallery/
   const [galleryItems, setGalleryItems] = useState<GalleryImage[]>([]);
@@ -95,6 +97,7 @@ const App: React.FC = () => {
     setImageGenUnlocked(false);
     setGenerationError(null);
     setGeneratedImages([]);
+    setReferenceImages([]);
     setViewMode((prev) => (prev === ViewMode.GALLERY ? ViewMode.EDITOR : prev));
   }, []);
 
@@ -184,6 +187,30 @@ const App: React.FC = () => {
       const matchedPreset = CLOUDFLARE_RESOLUTION_PRESETS.find(
         (p) => p.width === cfSettings.width && p.height === cfSettings.height
       );
+      const selectedModelDef = cfModels.find((m) => m.id === cfSettings.selectedModelId);
+      const supportsRefs = Boolean(selectedModelDef?.supportsReferenceImages);
+      const maxRefs = selectedModelDef?.maxReferenceImages ?? 0;
+
+      if (supportsRefs && selectedModelDef?.requiresReferenceImages && referenceImages.length === 0) {
+        setGenerationError(`${selectedModelDef.name} requires at least 1 reference image.`);
+        setIsGeneratingImage(false);
+        return;
+      }
+      if (supportsRefs && referenceImages.length > maxRefs) {
+        setGenerationError(`${selectedModelDef?.name || 'Selected model'} supports at most ${maxRefs} reference images.`);
+        setIsGeneratingImage(false);
+        return;
+      }
+
+      const refPayloads =
+        supportsRefs && referenceImages.length > 0
+          ? referenceImages.map((ref) =>
+              ref.galleryFilename
+                ? { galleryFilename: ref.galleryFilename, name: ref.name }
+                : { dataUrl: ref.dataUrl, name: ref.name }
+            )
+          : undefined;
+
       const result = await generateCloudflareImage({
         model: cfSettings.selectedModelId,
         prompt: cleanPrompt,
@@ -195,6 +222,7 @@ const App: React.FC = () => {
         guidance: cfSettings.guidance,
         seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
         tags: parsedTags.length > 0 ? parsedTags : undefined,
+        referenceImages: refPayloads,
       });
       const resolvedTags =
         result.galleryItem?.tags && result.galleryItem.tags.length > 0
@@ -232,7 +260,7 @@ const App: React.FC = () => {
     } finally {
       setIsGeneratingImage(false);
     }
-  }, [imageGenUnlocked, handleOpenEnableImageGen, prompt, isGeneratingImage, cfSettings, loadFolderGallery, handleDisableImageGen]);
+  }, [imageGenUnlocked, handleOpenEnableImageGen, prompt, isGeneratingImage, cfModels, cfSettings, referenceImages, loadFolderGallery, handleDisableImageGen]);
 
   useEffect(() => {
     setGalleryError(null);
@@ -567,6 +595,9 @@ const App: React.FC = () => {
             providerStatuses={providerStatuses}
             cloudflareSettings={cfSettings}
             availableGalleryTags={availableGalleryTags}
+            galleryItems={galleryItems}
+            referenceImages={referenceImages}
+            onChangeReferenceImages={setReferenceImages}
             onSelectCloudflareModel={handleSelectCloudflareModel}
             onUpdateCloudflareSettings={handleUpdateCloudflareSettings}
             onGenerateImage={handleGenerateImage}
@@ -589,6 +620,9 @@ const App: React.FC = () => {
             providerStatuses={providerStatuses}
             settings={cfSettings}
             availableTags={availableGalleryTags}
+            galleryItems={galleryItems}
+            referenceImages={referenceImages}
+            onChangeReferenceImages={setReferenceImages}
             onSelectModel={handleSelectCloudflareModel}
             onUpdateSettings={handleUpdateCloudflareSettings}
             onGenerate={handleGenerateImage}

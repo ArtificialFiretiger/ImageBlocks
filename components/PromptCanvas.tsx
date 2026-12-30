@@ -1,10 +1,10 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Copy, RotateCcw, History, Trash2, X, Save, Check, Dices, BookmarkPlus, Lock } from 'lucide-react';
 import { getHistory, clearHistory, getSavedPrompts, saveSavedPrompt, deleteSavedPrompt, clearSavedPrompts } from '../services/storage';
-import { SavedPrompt, type GeneratedImage } from '../types';
+import { SavedPrompt, type GalleryImage, type GeneratedImage } from '../types';
 import { formatPromptForCopy, safeCopyToClipboard } from '../services/textUtils';
 import { type CloudflareImageModel, type ImageProviderId } from '../data/cloudflareModels';
-import { type ProviderConfigStatus } from '../services/cloudflare';
+import { type ProviderConfigStatus, type ReferenceImageItem } from '../services/cloudflare';
 import { CloudflareQuickBar, type CloudflareGenerationSettings } from './CloudflareQuickBar';
 
 interface PromptCanvasProps {
@@ -22,6 +22,9 @@ interface PromptCanvasProps {
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   cloudflareSettings?: CloudflareGenerationSettings;
   availableGalleryTags?: string[];
+  galleryItems?: GalleryImage[];
+  referenceImages?: ReferenceImageItem[];
+  onChangeReferenceImages?: (items: ReferenceImageItem[]) => void;
   onSelectCloudflareModel?: (modelId: string) => void;
   onUpdateCloudflareSettings?: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerateImage?: () => void;
@@ -47,6 +50,9 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
   providerStatuses,
   cloudflareSettings,
   availableGalleryTags,
+  galleryItems,
+  referenceImages,
+  onChangeReferenceImages,
   onSelectCloudflareModel,
   onUpdateCloudflareSettings,
   onGenerateImage,
@@ -302,6 +308,9 @@ export const PromptCanvas: React.FC<PromptCanvasProps> = ({
                 providerStatuses={providerStatuses}
                 settings={cloudflareSettings}
                 availableTags={availableGalleryTags}
+                galleryItems={galleryItems}
+                referenceImages={referenceImages}
+                onChangeReferenceImages={onChangeReferenceImages}
                 onSelectModel={onSelectCloudflareModel}
                 onUpdateSettings={onUpdateCloudflareSettings}
                 onGenerate={onGenerateImage}

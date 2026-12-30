@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Cloud,
   Sparkles,
@@ -15,17 +15,24 @@ import {
   Lock,
   Tag,
   X,
+  Upload,
+  ImagePlus,
+  ChevronLeft,
+  ChevronRight,
+  Search,
 } from 'lucide-react';
 import {
   CLOUDFLARE_RESOLUTION_PRESETS,
   type CloudflareImageModel,
   type ImageProviderId,
 } from '../data/cloudflareModels';
-import { type GeneratedImage } from '../types';
+import { type GalleryImage, type GeneratedImage } from '../types';
 import {
   downloadDataUrlImage,
+  fileToReferenceImage,
   parseTagInput,
   type ProviderConfigStatus,
+  type ReferenceImageItem,
 } from '../services/cloudflare';
 import { safeCopyToClipboard } from '../services/textUtils';
 
@@ -153,6 +160,425 @@ export const GenerationTagsField: React.FC<GenerationTagsFieldProps> = ({
   );
 };
 
+interface ReferenceImagesFieldProps {
+  model: CloudflareImageModel;
+  items: ReferenceImageItem[];
+  onChange: (items: ReferenceImageItem[]) => void;
+  galleryItems?: GalleryImage[];
+  compact?: boolean;
+}
+
+export const ReferenceImagesField: React.FC<ReferenceImagesFieldProps> = ({
+  model,
+  items,
+  onChange,
+  galleryItems = [],
+  compact = false,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [showGalleryPicker, setShowGalleryPicker] = useState(false);
+  const [gallerySearch, setGallerySearch] = useState('');
+
+  if (!model.supportsReferenceImages) {
+    return null;
+  }
+
+  const maxCount = model.maxReferenceImages ?? 4;
+  const isPruna = model.apiProvider === 'pruna';
+  const maxDimension = isPruna ? 1024 : 512;
+  const overLimitCount = Math.max(0, items.length - maxCount);
+  const isRequiredMissing = Boolean(model.requiresReferenceImages) && items.length === 0;
+
+  const processFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const remaining = maxCount - items.length;
+    if (remaining <= 0) {
+      setLocalError(`${model.name} accepts at most ${maxCount} reference images.`);
+      return;
+    }
+
+    setIsProcessing(true);
+    setLocalError(null);
+    const added: ReferenceImageItem[] = [];
+    const errors: string[] = [];
+
+    for (const file of files.slice(0, remaining)) {
+      try {
+        const refItem = await fileToReferenceImage(file, maxDimension);
+        added.push(refItem);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : `Failed to load "${file.name}".`);
+      }
+    }
+
+    if (files.length > remaining) {
+      errors.push(`Only ${remaining} more ${remaining === 1 ? 'image' : 'images'} allowed (max ${maxCount}).`);
+    }
+
+    if (added.length > 0) {
+      onChange([...items, ...added]);
+    }
+    if (errors.length > 0) {
+      setLocalError(errors.join(' '));
+    }
+    setIsProcessing(false);
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      void processFiles(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void processFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleRemove = (id: string) => {
+    setLocalError(null);
+    onChange(items.filter((item) => item.id !== id));
+  };
+
+  const handleMove = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= items.length) return;
+    const next = [...items];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    onChange(next);
+  };
+
+  const handleToggleGalleryItem = (gItem: GalleryImage) => {
+    setLocalError(null);
+    const existingIndex = items.findIndex((i) => i.galleryFilename === gItem.filename);
+    if (existingIndex >= 0) {
+      onChange(items.filter((_, idx) => idx !== existingIndex));
+      return;
+    }
+    if (items.length >= maxCount) {
+      setLocalError(`${model.name} accepts at most ${maxCount} reference images.`);
+      return;
+    }
+    const mime =
+      gItem.mime === 'image/jpeg'
+        ? 'image/jpeg'
+        : gItem.mime === 'image/webp'
+          ? 'image/webp'
+          : 'image/png';
+    onChange([
+      ...items,
+      {
+        id: `gal_${gItem.filename}_${Date.now()}`,
+        name: gItem.filename,
+        mime,
+        previewUrl: gItem.url,
+        galleryFilename: gItem.filename,
+        width: gItem.width,
+        height: gItem.height,
+        sizeBytes: gItem.sizeBytes,
+      },
+    ]);
+  };
+
+  const normalizedQuery = gallerySearch.trim().toLowerCase();
+  const filteredGallery = normalizedQuery
+    ? galleryItems.filter((g) => {
+        const hay = `${g.filename} ${g.prompt || ''} ${(g.tags || []).join(' ')}`.toLowerCase();
+        return hay.includes(normalizedQuery);
+      })
+    : galleryItems;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <ImagePlus size={12} className="text-sky-400" />
+          <span
+            className={
+              compact
+                ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400'
+                : 'text-xs font-semibold text-slate-300'
+            }
+          >
+            Reference Images ({model.requiresReferenceImages ? 'required' : 'optional'})
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-[11px]">
+          <span
+            className={`font-mono tabular-nums ${
+              overLimitCount > 0
+                ? 'text-amber-300'
+                : isRequiredMissing
+                  ? 'text-amber-300'
+                  : 'text-slate-400'
+            }`}
+          >
+            {items.length} / {maxCount}
+          </span>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalError(null);
+                onChange([]);
+              }}
+              className="text-slate-400 hover:text-white transition-colors"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDragging) setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`rounded-lg border border-dashed p-2.5 transition-colors flex flex-wrap items-center justify-between gap-2 ${
+          isDragging
+            ? 'border-sky-400 bg-sky-500/10'
+            : 'border-slate-700 bg-slate-950/70 hover:border-slate-600'
+        }`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          onChange={handleFileInputChange}
+          className="hidden"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isProcessing || items.length >= maxCount}
+            onClick={() => fileInputRef.current?.click()}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              isProcessing || items.length >= maxCount
+                ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
+                : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+            }`}
+          >
+            {isProcessing ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+            Upload PNG/JPG/WebP
+          </button>
+          <button
+            type="button"
+            disabled={galleryItems.length === 0}
+            onClick={() => setShowGalleryPicker(true)}
+            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              galleryItems.length === 0
+                ? 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-sky-300'
+            }`}
+          >
+            <FolderOpen size={12} />
+            From Gallery ({galleryItems.length})
+          </button>
+        </div>
+        <span className="text-[10px] text-slate-500">
+          {isPruna
+            ? 'Use @image1, @image2… in your prompt'
+            : 'Auto-resized to ≤512px (input_image_0..3)'}
+        </span>
+      </div>
+
+      {items.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {items.map((ref, idx) => {
+            const label = isPruna ? `@image${idx + 1}` : `input ${idx}`;
+            return (
+              <div
+                key={ref.id}
+                className="group relative rounded-lg overflow-hidden border border-slate-700 bg-slate-950 flex flex-col"
+              >
+                <div className="relative aspect-square bg-slate-900 overflow-hidden">
+                  <img
+                    src={ref.previewUrl}
+                    alt={ref.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 border border-slate-700 text-[9px] font-mono font-bold text-sky-300">
+                    {label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(ref.id)}
+                    aria-label={`Remove reference image ${ref.name}`}
+                    className="absolute top-1 right-1 p-1 rounded bg-slate-950/85 hover:bg-red-900/90 border border-slate-700 text-slate-300 hover:text-white transition-colors"
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+                <div className="px-1.5 py-1 flex items-center justify-between gap-1 text-[10px] text-slate-400">
+                  <span className="truncate font-mono" title={ref.name}>
+                    {ref.name}
+                  </span>
+                  {items.length > 1 && (
+                    <div className="flex items-center shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMove(idx, -1)}
+                        aria-label="Move reference left"
+                        className="p-0.5 text-slate-500 hover:text-white disabled:opacity-25"
+                      >
+                        <ChevronLeft size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === items.length - 1}
+                        onClick={() => handleMove(idx, 1)}
+                        aria-label="Move reference right"
+                        className="p-0.5 text-slate-500 hover:text-white disabled:opacity-25"
+                      >
+                        <ChevronRight size={11} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {isPruna && model.apiModel === 'p-image' && items.length > 0 && (
+        <p className="text-[11px] text-sky-300/90">
+          With reference images attached, P-Image automatically routes to <span className="font-mono">p-image-edit</span>.
+        </p>
+      )}
+
+      {overLimitCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-amber-950/30 border border-amber-500/35 text-[11px] text-amber-200">
+          <span>
+            {model.name} supports up to {maxCount} reference images. Remove {overLimitCount} to generate.
+          </span>
+          <button
+            type="button"
+            onClick={() => onChange(items.slice(0, maxCount))}
+            className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-100 font-semibold whitespace-nowrap"
+          >
+            Trim to {maxCount}
+          </button>
+        </div>
+      )}
+
+      {localError && (
+        <p className="text-[11px] text-red-300 flex items-start gap-1.5">
+          <AlertCircle size={12} className="shrink-0 mt-0.5" />
+          <span>{localError}</span>
+        </p>
+      )}
+
+      {showGalleryPicker && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-3xl max-h-[82vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FolderOpen size={15} className="text-sky-400" />
+                  Pick Reference Images from Gallery
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Selected: <span className="font-mono text-sky-300">{items.length} / {maxCount}</span> · Click any image to toggle.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGalleryPicker(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                aria-label="Close gallery picker"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-slate-800 bg-slate-950/50">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  value={gallerySearch}
+                  onChange={(e) => setGallerySearch(e.target.value)}
+                  placeholder="Search by prompt, tag, or filename..."
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+              {filteredGallery.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-10">No matching images found in gallery/.</p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {filteredGallery.map((gItem) => {
+                    const selectedIdx = items.findIndex((i) => i.galleryFilename === gItem.filename);
+                    const isSelected = selectedIdx >= 0;
+                    const badgeLabel = isPruna ? `@image${selectedIdx + 1}` : `input ${selectedIdx}`;
+                    return (
+                      <button
+                        key={gItem.filename}
+                        type="button"
+                        onClick={() => handleToggleGalleryItem(gItem)}
+                        className={`text-left rounded-lg overflow-hidden border transition-all flex flex-col ${
+                          isSelected
+                            ? 'border-sky-400 bg-sky-950/40 ring-1 ring-sky-400/60'
+                            : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="relative aspect-square bg-slate-900 overflow-hidden w-full">
+                          <img
+                            src={gItem.url}
+                            alt={gItem.prompt || gItem.filename}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                          {isSelected && (
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-mono font-bold shadow">
+                              {badgeLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-2 text-[10px] text-slate-400 truncate font-mono">
+                          {gItem.filename}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-slate-800 flex items-center justify-end gap-2 bg-slate-950/60">
+              <button
+                type="button"
+                onClick={() => setShowGalleryPicker(false)}
+                className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 interface CloudflareQuickBarProps {
   prompt: string;
   models: CloudflareImageModel[];
@@ -161,6 +587,9 @@ interface CloudflareQuickBarProps {
   providerStatuses?: Partial<Record<ImageProviderId, ProviderConfigStatus>>;
   settings: CloudflareGenerationSettings;
   availableTags?: string[];
+  galleryItems?: GalleryImage[];
+  referenceImages?: ReferenceImageItem[];
+  onChangeReferenceImages?: (items: ReferenceImageItem[]) => void;
   onSelectModel: (modelId: string) => void;
   onUpdateSettings: (patch: Partial<CloudflareGenerationSettings>) => void;
   onGenerate: () => void;
@@ -180,6 +609,9 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   providerStatuses,
   settings,
   availableTags = [],
+  galleryItems = [],
+  referenceImages = [],
+  onChangeReferenceImages,
   onSelectModel,
   onUpdateSettings,
   onGenerate,
@@ -203,7 +635,13 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
   const cloudflareModels = models.filter((m) => m.apiProvider !== 'pruna');
   const prunaModels = models.filter((m) => m.apiProvider === 'pruna');
 
-  const canGenerate = Boolean(prompt.trim()) && !isGenerating;
+  const maxRefCount = selectedModel?.supportsReferenceImages ? (selectedModel.maxReferenceImages ?? 0) : 0;
+  const refCountInvalid =
+    Boolean(selectedModel?.supportsReferenceImages) &&
+    ((Boolean(selectedModel?.requiresReferenceImages) && referenceImages.length === 0) ||
+      referenceImages.length > maxRefCount);
+
+  const canGenerate = Boolean(prompt.trim()) && !isGenerating && !refCountInvalid;
   const activePreset =
     CLOUDFLARE_RESOLUTION_PRESETS.find(
       (p) => p.width === settings.width && p.height === settings.height
@@ -410,6 +848,16 @@ export const CloudflareQuickBar: React.FC<CloudflareQuickBarProps> = ({
           })}
         </div>
       </div>
+
+      {selectedModel?.supportsReferenceImages && onChangeReferenceImages && (
+        <ReferenceImagesField
+          model={selectedModel}
+          items={referenceImages}
+          onChange={onChangeReferenceImages}
+          galleryItems={galleryItems}
+          compact
+        />
+      )}
 
       <GenerationTagsField
         id="cf-editor-tags"

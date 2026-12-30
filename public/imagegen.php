@@ -17,6 +17,8 @@ declare(strict_types=1);
 header('X-Content-Type-Options: nosniff');
 
 const MAX_REQUEST_BYTES = 65536;
+const MAX_GENERATE_REQUEST_BYTES = 31457280; // 30 MB for base64 reference images
+const MAX_REF_IMAGE_BYTES = 4194304; // 4 MB decoded per reference image
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20971520; // 20 MB
@@ -87,7 +89,7 @@ $MODEL_CATALOG = [
         'id' => '@cf/black-forest-labs/flux-2-klein-9b',
         'name' => 'FLUX.2 [klein] 9B',
         'provider' => 'Black Forest Labs',
-        'description' => 'Larger distilled FLUX.2 balancing crisp quality and low latency.',
+        'description' => 'Larger distilled FLUX.2 balancing crisp quality, low latency, and up to 4 reference images.',
         'badge' => 'Balanced',
         'inputFormat' => 'multipart',
         'supportsSteps' => false,
@@ -99,6 +101,8 @@ $MODEL_CATALOG = [
         'supportsNegativePrompt' => false,
         'supportsSeed' => false,
         'supportsDimensions' => true,
+        'supportsReferenceImages' => true,
+        'maxReferenceImages' => 4,
         'stepsParamName' => 'steps',
     ],
     '@cf/leonardo/phoenix-1.0' => [
@@ -197,7 +201,7 @@ $MODEL_CATALOG = [
         'apiModel' => 'p-image',
         'name' => 'P-Image',
         'provider' => 'Pruna AI',
-        'description' => 'Ultra-fast flagship text-to-image model supporting preset and custom ratios.',
+        'description' => 'Ultra-fast flagship model supporting preset and custom ratios (auto-uses P-Image Edit with up to 5 reference images).',
         'badge' => 'Fast',
         'inputFormat' => 'json',
         'supportsSteps' => false,
@@ -211,6 +215,33 @@ $MODEL_CATALOG = [
         'supportsDimensions' => true,
         'supportsCustomDimensions' => true,
         'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'supportsReferenceImages' => true,
+        'maxReferenceImages' => 5,
+        'stepsParamName' => 'steps',
+    ],
+    'pruna:p-image-edit' => [
+        'id' => 'pruna:p-image-edit',
+        'apiProvider' => 'pruna',
+        'apiModel' => 'p-image-edit',
+        'name' => 'P-Image Edit',
+        'provider' => 'Pruna AI',
+        'description' => 'Dedicated Pruna editing and composition model accepting 1–5 reference images and custom ratios.',
+        'badge' => 'Edit',
+        'inputFormat' => 'json',
+        'supportsSteps' => false,
+        'defaultSteps' => 4,
+        'minSteps' => 1,
+        'maxSteps' => 4,
+        'supportsGuidance' => false,
+        'defaultGuidance' => 3.5,
+        'supportsNegativePrompt' => false,
+        'supportsSeed' => true,
+        'supportsDimensions' => true,
+        'supportsCustomDimensions' => true,
+        'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'supportsReferenceImages' => true,
+        'maxReferenceImages' => 5,
+        'requiresReferenceImages' => true,
         'stepsParamName' => 'steps',
     ],
     'pruna:p-image-2' => [
@@ -219,7 +250,7 @@ $MODEL_CATALOG = [
         'apiModel' => 'p-image-2',
         'name' => 'P-Image 2',
         'provider' => 'Pruna AI',
-        'description' => 'Next-generation Pruna model tuned for high visual fidelity and lighting.',
+        'description' => 'Next-generation Pruna model tuned for high visual fidelity, lighting, and up to 10 reference images.',
         'badge' => 'Quality',
         'inputFormat' => 'json',
         'supportsSteps' => false,
@@ -233,6 +264,8 @@ $MODEL_CATALOG = [
         'supportsDimensions' => true,
         'supportsCustomDimensions' => false,
         'supportedAspectRatios' => ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        'supportsReferenceImages' => true,
+        'maxReferenceImages' => 10,
         'stepsParamName' => 'steps',
     ],
     'pruna:p-image-ideogram' => [
@@ -732,7 +765,7 @@ function validatePrunaUrl(string $rawUrl, string $requiredPrefix): ?string
     return $rawUrl;
 }
 
-function detectImageMimeFromBytes(string $bytes): string
+function detectStrictImageMimeFromBytes(string $bytes): ?string
 {
     if (strlen($bytes) >= 3 && substr($bytes, 0, 3) === "\xFF\xD8\xFF") {
         return 'image/jpeg';
@@ -743,7 +776,12 @@ function detectImageMimeFromBytes(string $bytes): string
     if (strlen($bytes) >= 12 && substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') {
         return 'image/webp';
     }
-    return 'image/png';
+    return null;
+}
+
+function detectImageMimeFromBytes(string $bytes): string
+{
+    return detectStrictImageMimeFromBytes($bytes) ?? 'image/png';
 }
 
 function inferStandardPrunaRatio(int $width, int $height): string
@@ -814,7 +852,7 @@ function detectImageMimeFromBase64(string $base64): string
     return 'image/png';
 }
 
-function buildMultipartBody(array $fields): array
+function buildMultipartBody(array $fields, array $files = []): array
 {
     $boundary = '----PromptForgeCF' . bin2hex(random_bytes(16));
     $body = '';
@@ -824,11 +862,188 @@ function buildMultipartBody(array $fields): array
         $body .= "Content-Disposition: form-data; name=\"{$safeName}\"\r\n\r\n";
         $body .= (string) $value . "\r\n";
     }
+    foreach ($files as $filePart) {
+        $safeName = str_replace(["\r", "\n", '"'], '', (string) ($filePart['name'] ?? 'file'));
+        $safeFilename = str_replace(["\r", "\n", '"', '/', '\\'], '', (string) ($filePart['filename'] ?? 'reference.png'));
+        $safeContentType = str_replace(["\r", "\n"], '', (string) ($filePart['contentType'] ?? 'application/octet-stream'));
+        $content = (string) ($filePart['content'] ?? '');
+        $body .= "--{$boundary}\r\n";
+        $body .= "Content-Disposition: form-data; name=\"{$safeName}\"; filename=\"{$safeFilename}\"\r\n";
+        $body .= "Content-Type: {$safeContentType}\r\n\r\n";
+        $body .= $content . "\r\n";
+    }
     $body .= "--{$boundary}--\r\n";
     return [
         'contentType' => "multipart/form-data; boundary={$boundary}",
         'body' => $body,
     ];
+}
+
+function sanitizeRefFilename($rawName, string $mime, int $index): string
+{
+    $ext = getExtForMime($mime);
+    if (is_string($rawName) && trim($rawName) !== '') {
+        $stem = preg_replace('/\.[^.]+$/', '', trim($rawName));
+        $stem = preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) $stem);
+        $stem = trim((string) $stem, '_');
+        if (strlen($stem) > 48) {
+            $stem = substr($stem, 0, 48);
+        }
+        if ($stem !== '') {
+            return "{$stem}.{$ext}";
+        }
+    }
+    return 'reference_' . ($index + 1) . ".{$ext}";
+}
+
+function parseReferenceImages($rawRefs, int $maxCount): array
+{
+    if ($rawRefs === null) {
+        return ['ok' => true, 'items' => []];
+    }
+    if (!is_array($rawRefs)) {
+        return ['ok' => false, 'error' => 'Reference images must be provided as an array.'];
+    }
+    if (count($rawRefs) === 0) {
+        return ['ok' => true, 'items' => []];
+    }
+    if ($maxCount <= 0) {
+        return ['ok' => false, 'error' => 'Selected model does not support reference images.'];
+    }
+    if (count($rawRefs) > $maxCount) {
+        return ['ok' => false, 'error' => "Selected model supports at most {$maxCount} reference images."];
+    }
+
+    $items = [];
+    $idx = 0;
+    foreach ($rawRefs as $entry) {
+        $num = $idx + 1;
+        if (!is_array($entry)) {
+            return ['ok' => false, 'error' => "Reference image #{$num} is invalid."];
+        }
+        $galleryFilename = isset($entry['galleryFilename']) && is_string($entry['galleryFilename'])
+            ? trim($entry['galleryFilename'])
+            : '';
+        if ($galleryFilename !== '') {
+            $safePath = resolveSafeGalleryPath($galleryFilename);
+            if ($safePath === null || !is_file($safePath) || !is_readable($safePath)) {
+                return ['ok' => false, 'error' => "Reference gallery image #{$num} was not found."];
+            }
+            $bytes = @file_get_contents($safePath);
+            if (!is_string($bytes) || strlen($bytes) === 0 || strlen($bytes) > MAX_REF_IMAGE_BYTES) {
+                return ['ok' => false, 'error' => "Reference image #{$num} exceeds the 4 MB size limit."];
+            }
+            $detectedMime = detectStrictImageMimeFromBytes($bytes);
+            if ($detectedMime === null) {
+                return ['ok' => false, 'error' => "Reference image #{$num} must be a valid PNG, JPEG, or WebP file."];
+            }
+            $items[] = [
+                'bytes' => $bytes,
+                'mime' => $detectedMime,
+                'filename' => sanitizeRefFilename($entry['name'] ?? $galleryFilename, $detectedMime, $idx),
+            ];
+            $idx++;
+            continue;
+        }
+
+        $dataUrl = isset($entry['dataUrl']) && is_string($entry['dataUrl']) ? trim($entry['dataUrl']) : '';
+        if ($dataUrl !== '') {
+            if (!preg_match('/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+\/=\r\n]+)$/i', $dataUrl, $matches)) {
+                return ['ok' => false, 'error' => "Reference image #{$num} must be a base64 PNG, JPEG, or WebP data URL."];
+            }
+            $cleanedB64 = preg_replace('/\s+/', '', $matches[2]);
+            $estimatedBytes = (int) floor((strlen((string) $cleanedB64) * 3) / 4);
+            if ($estimatedBytes <= 0 || $estimatedBytes > MAX_REF_IMAGE_BYTES + 1024) {
+                return ['ok' => false, 'error' => "Reference image #{$num} exceeds the 4 MB size limit."];
+            }
+            $bytes = base64_decode((string) $cleanedB64, true);
+            if (!is_string($bytes) || strlen($bytes) === 0 || strlen($bytes) > MAX_REF_IMAGE_BYTES) {
+                return ['ok' => false, 'error' => "Reference image #{$num} exceeds the 4 MB size limit."];
+            }
+            $detectedMime = detectStrictImageMimeFromBytes($bytes);
+            if ($detectedMime === null) {
+                return ['ok' => false, 'error' => "Reference image #{$num} does not contain valid PNG, JPEG, or WebP image bytes."];
+            }
+            $items[] = [
+                'bytes' => $bytes,
+                'mime' => $detectedMime,
+                'filename' => sanitizeRefFilename($entry['name'] ?? null, $detectedMime, $idx),
+            ];
+            $idx++;
+            continue;
+        }
+
+        return ['ok' => false, 'error' => "Reference image #{$num} is missing image data."];
+    }
+
+    return ['ok' => true, 'items' => $items];
+}
+
+function uploadPrunaReferenceFile(string $prunaApiKey, array $ref): array
+{
+    $multipart = buildMultipartBody([], [
+        [
+            'name' => 'content',
+            'filename' => (string) $ref['filename'],
+            'contentType' => (string) $ref['mime'],
+            'content' => (string) $ref['bytes'],
+        ],
+    ]);
+
+    $ch = curl_init('https://api.pruna.ai/v1/files');
+    if ($ch === false) {
+        return ['ok' => false, 'status' => 500, 'error' => 'Failed to initialize upload client.'];
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $multipart['body'],
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: ' . $multipart['contentType'],
+            'apikey: ' . $prunaApiKey,
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $rawResp = curl_exec($ch);
+    $curlErrno = curl_errno($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($rawResp === false || !is_string($rawResp)) {
+        if ($curlErrno === CURLE_OPERATION_TIMEDOUT) {
+            return ['ok' => false, 'status' => 504, 'error' => 'Timed out uploading reference image to Pruna AI.'];
+        }
+        return ['ok' => false, 'status' => 502, 'error' => 'Failed to upload reference image to Pruna AI.'];
+    }
+
+    $json = json_decode($rawResp, true);
+    if (!is_array($json)) {
+        $json = [];
+    }
+    if ($httpCode < 200 || $httpCode >= 300) {
+        $msg = (isset($json['error']) && is_string($json['error']) && trim($json['error']) !== '')
+            ? substr(trim($json['error']), 0, 300)
+            : ((isset($json['message']) && is_string($json['message']) && trim($json['message']) !== '')
+                ? substr(trim($json['message']), 0, 300)
+                : "Pruna AI file upload failed (HTTP {$httpCode}).");
+        return ['ok' => false, 'status' => ($httpCode >= 400 && $httpCode < 600) ? $httpCode : 502, 'error' => $msg];
+    }
+
+    $candidate = '';
+    if (isset($json['urls']) && is_array($json['urls']) && isset($json['urls']['get']) && is_string($json['urls']['get'])) {
+        $candidate = $json['urls']['get'];
+    } elseif (isset($json['id']) && is_string($json['id']) && preg_match('/^[a-zA-Z0-9_-]{4,80}$/', $json['id'])) {
+        $candidate = 'https://api.pruna.ai/v1/files/' . rawurlencode($json['id']);
+    }
+    $safeUrl = validatePrunaUrl($candidate, '/v1/files/');
+    if ($safeUrl === null) {
+        return ['ok' => false, 'status' => 502, 'error' => 'Pruna AI did not return a valid uploaded file URL.'];
+    }
+    return ['ok' => true, 'url' => $safeUrl];
 }
 
 function getGalleryDir(): string
@@ -1420,12 +1635,12 @@ if (!function_exists('curl_init')) {
 $resolved = resolveCloudflareConfig();
 
 $contentLength = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
-if ($contentLength > MAX_REQUEST_BYTES) {
-    sendJson(413, ['error' => 'Request payload too large.']);
+if ($contentLength > MAX_GENERATE_REQUEST_BYTES) {
+    sendJson(413, ['error' => 'Request payload too large (max 30 MB).']);
 }
 
-$rawInput = file_get_contents('php://input', false, null, 0, MAX_REQUEST_BYTES + 1);
-if (!is_string($rawInput) || strlen($rawInput) > MAX_REQUEST_BYTES) {
+$rawInput = file_get_contents('php://input', false, null, 0, MAX_GENERATE_REQUEST_BYTES + 1);
+if (!is_string($rawInput) || strlen($rawInput) > MAX_GENERATE_REQUEST_BYTES) {
     sendJson(400, ['error' => 'Invalid or oversized request body.']);
 }
 
@@ -1481,6 +1696,16 @@ if (isset($rawBody['seed']) && $rawBody['seed'] !== '' && $rawBody['seed'] !== n
     $safeSeed = $seedInt;
 }
 
+$maxRefImages = !empty($modelDef['supportsReferenceImages']) ? (int) ($modelDef['maxReferenceImages'] ?? 0) : 0;
+$parsedRefsResult = parseReferenceImages($rawBody['referenceImages'] ?? null, $maxRefImages);
+if (empty($parsedRefsResult['ok'])) {
+    sendJson(400, ['error' => (string) ($parsedRefsResult['error'] ?? 'Invalid reference images.')]);
+}
+$parsedRefs = $parsedRefsResult['items'];
+if (!empty($modelDef['requiresReferenceImages']) && count($parsedRefs) === 0) {
+    sendJson(400, ['error' => $modelDef['name'] . ' requires at least 1 reference image.']);
+}
+
 if ($isPruna) {
     $prunaApiKey = (string) ($resolved['prunaApiKey'] ?? '');
     if ($prunaApiKey === '') {
@@ -1493,6 +1718,7 @@ if ($isPruna) {
     if ($apiModel === '' || !preg_match('/^[a-z0-9-]+$/', $apiModel)) {
         sendJson(400, ['error' => 'Invalid Pruna AI model identifier.']);
     }
+    $effectivePrunaModel = (count($parsedRefs) > 0 && $apiModel === 'p-image') ? 'p-image-edit' : $apiModel;
 
     $standardRatios = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
     $rawRatio = isset($rawBody['aspectRatio']) && is_string($rawBody['aspectRatio']) ? trim($rawBody['aspectRatio']) : '';
@@ -1514,6 +1740,19 @@ if ($isPruna) {
 
     $startedAt = microtime(true);
     $deadline = $startedAt + REQUEST_TIMEOUT_SECONDS;
+
+    if (count($parsedRefs) > 0) {
+        $uploadedUrls = [];
+        foreach ($parsedRefs as $refItem) {
+            $uploadRes = uploadPrunaReferenceFile($prunaApiKey, $refItem);
+            if (empty($uploadRes['ok'])) {
+                sendJson((int) ($uploadRes['status'] ?? 502), ['error' => (string) ($uploadRes['error'] ?? 'Reference upload failed.')]);
+            }
+            $uploadedUrls[] = (string) $uploadRes['url'];
+        }
+        $inputPayload['images'] = $uploadedUrls;
+    }
+
     $reqJson = json_encode(['input' => $inputPayload], JSON_UNESCAPED_SLASHES);
     if (!is_string($reqJson)) {
         sendJson(400, ['error' => 'Failed to encode Pruna AI request.']);
@@ -1529,7 +1768,7 @@ if ($isPruna) {
         CURLOPT_HTTPHEADER => [
             'Content-Type: application/json',
             'apikey: ' . $prunaApiKey,
-            'Model: ' . $apiModel,
+            'Model: ' . $effectivePrunaModel,
             'Try-Sync: true',
         ],
         CURLOPT_RETURNTRANSFER => true,
@@ -1708,7 +1947,18 @@ if ($modelDef['inputFormat'] === 'multipart') {
     if ($modelDef['supportsSteps']) {
         $fields[$modelDef['stepsParamName']] = (string) $safeSteps;
     }
-    $multipart = buildMultipartBody($fields);
+    $fileParts = [];
+    if (!empty($modelDef['supportsReferenceImages']) && count($parsedRefs) > 0) {
+        foreach ($parsedRefs as $idx => $refItem) {
+            $fileParts[] = [
+                'name' => 'input_image_' . $idx,
+                'filename' => (string) $refItem['filename'],
+                'contentType' => (string) $refItem['mime'],
+                'content' => (string) $refItem['bytes'],
+            ];
+        }
+    }
+    $multipart = buildMultipartBody($fields, $fileParts);
     $requestBody = $multipart['body'];
     $requestHeaders[] = 'Content-Type: ' . $multipart['contentType'];
 } else {

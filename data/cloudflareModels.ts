@@ -21,6 +21,9 @@ export interface CloudflareImageModel {
   supportsDimensions: boolean;
   supportsCustomDimensions?: boolean;
   supportedAspectRatios?: string[];
+  supportsReferenceImages?: boolean;
+  maxReferenceImages?: number;
+  requiresReferenceImages?: boolean;
   stepsParamName: 'steps' | 'num_steps';
 }
 
@@ -105,7 +108,7 @@ export const CLOUDFLARE_IMAGE_MODELS: CloudflareImageModel[] = [
     id: '@cf/black-forest-labs/flux-2-klein-9b',
     name: 'FLUX.2 [klein] 9B',
     provider: 'Black Forest Labs',
-    description: 'Larger distilled FLUX.2 balancing crisp quality and low latency.',
+    description: 'Larger distilled FLUX.2 balancing crisp quality, low latency, and up to 4 reference images.',
     badge: 'Balanced',
     inputFormat: 'multipart',
     supportsSteps: false,
@@ -117,6 +120,8 @@ export const CLOUDFLARE_IMAGE_MODELS: CloudflareImageModel[] = [
     supportsNegativePrompt: false,
     supportsSeed: false,
     supportsDimensions: true,
+    supportsReferenceImages: true,
+    maxReferenceImages: 4,
     stepsParamName: 'steps',
   },
   {
@@ -220,7 +225,7 @@ export const PRUNA_IMAGE_MODELS: CloudflareImageModel[] = [
     apiModel: 'p-image',
     name: 'P-Image',
     provider: 'Pruna AI',
-    description: 'Ultra-fast flagship text-to-image model supporting preset and custom ratios.',
+    description: 'Ultra-fast flagship model supporting preset and custom ratios (auto-uses P-Image Edit with up to 5 reference images).',
     badge: 'Fast',
     inputFormat: 'json',
     supportsSteps: false,
@@ -234,6 +239,33 @@ export const PRUNA_IMAGE_MODELS: CloudflareImageModel[] = [
     supportsDimensions: true,
     supportsCustomDimensions: true,
     supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    supportsReferenceImages: true,
+    maxReferenceImages: 5,
+    stepsParamName: 'steps',
+  },
+  {
+    id: 'pruna:p-image-edit',
+    apiProvider: 'pruna',
+    apiModel: 'p-image-edit',
+    name: 'P-Image Edit',
+    provider: 'Pruna AI',
+    description: 'Dedicated Pruna editing and composition model accepting 1–5 reference images and custom ratios.',
+    badge: 'Edit',
+    inputFormat: 'json',
+    supportsSteps: false,
+    defaultSteps: 4,
+    minSteps: 1,
+    maxSteps: 4,
+    supportsGuidance: false,
+    defaultGuidance: 3.5,
+    supportsNegativePrompt: false,
+    supportsSeed: true,
+    supportsDimensions: true,
+    supportsCustomDimensions: true,
+    supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    supportsReferenceImages: true,
+    maxReferenceImages: 5,
+    requiresReferenceImages: true,
     stepsParamName: 'steps',
   },
   {
@@ -242,7 +274,7 @@ export const PRUNA_IMAGE_MODELS: CloudflareImageModel[] = [
     apiModel: 'p-image-2',
     name: 'P-Image 2',
     provider: 'Pruna AI',
-    description: 'Next-generation Pruna model tuned for high visual fidelity and lighting.',
+    description: 'Next-generation Pruna model tuned for high visual fidelity, lighting, and up to 10 reference images.',
     badge: 'Quality',
     inputFormat: 'json',
     supportsSteps: false,
@@ -256,6 +288,8 @@ export const PRUNA_IMAGE_MODELS: CloudflareImageModel[] = [
     supportsDimensions: true,
     supportsCustomDimensions: false,
     supportedAspectRatios: PRUNA_STANDARD_RATIOS,
+    supportsReferenceImages: true,
+    maxReferenceImages: 10,
     stepsParamName: 'steps',
   },
   {

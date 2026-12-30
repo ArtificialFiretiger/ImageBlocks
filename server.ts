@@ -51,6 +51,8 @@ const AUTH_STORE_PATH = path.resolve(__dirname, '.imagegen-auth.json');
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_NEGATIVE_PROMPT_LENGTH = 1000;
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+const MAX_REF_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_GENERATE_BODY_LIMIT = '30mb';
 const REQUEST_TIMEOUT_MS = 60_000;
 const AUTH_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -387,7 +389,7 @@ function validatePrunaUrl(rawUrl: string, requiredPathPrefix: string): URL | nul
   }
 }
 
-function detectImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' {
+function detectStrictImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' | null {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return 'image/jpeg';
   }
@@ -401,7 +403,11 @@ function detectImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'i
   ) {
     return 'image/webp';
   }
-  return 'image/png';
+  return null;
+}
+
+function detectImageMimeFromBuffer(buf: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' {
+  return detectStrictImageMimeFromBuffer(buf) || 'image/png';
 }
 
 function readImageDimensions(buf: Buffer): { width: number; height: number } | null {
@@ -520,6 +526,151 @@ function sanitizeImageMime(contentType: string): 'image/png' | 'image/jpeg' | 'i
   return null;
 }
 
+interface ParsedReferenceImage {
+  buffer: Buffer;
+  mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  filename: string;
+}
+
+function sanitizeRefFilename(rawName: unknown, mime: 'image/png' | 'image/jpeg' | 'image/webp', index: number): string {
+  const ext = getExtForMime(mime);
+  if (typeof rawName === 'string' && rawName.trim()) {
+    const stem = rawName
+      .trim()
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48);
+    if (stem) return `${stem}.${ext}`;
+  }
+  return `reference_${index + 1}.${ext}`;
+}
+
+function parseReferenceImages(
+  raw: unknown,
+  maxCount: number
+): { ok: true; items: ParsedReferenceImage[] } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, items: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: 'Reference images must be provided as an array.' };
+  }
+  if (raw.length === 0) {
+    return { ok: true, items: [] };
+  }
+  if (maxCount <= 0) {
+    return { ok: false, error: 'Selected model does not support reference images.' };
+  }
+  if (raw.length > maxCount) {
+    return { ok: false, error: `Selected model supports at most ${maxCount} reference images.` };
+  }
+
+  const items: ParsedReferenceImage[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') {
+      return { ok: false, error: `Reference image #${i + 1} is invalid.` };
+    }
+    const obj = entry as { dataUrl?: unknown; galleryFilename?: unknown; name?: unknown };
+    if (typeof obj.galleryFilename === 'string' && obj.galleryFilename.trim()) {
+      const safePath = resolveSafeGalleryPath(obj.galleryFilename.trim());
+      if (!safePath || !fs.existsSync(safePath)) {
+        return { ok: false, error: `Reference gallery image #${i + 1} was not found.` };
+      }
+      const buf = fs.readFileSync(safePath);
+      if (buf.byteLength === 0 || buf.byteLength > MAX_REF_IMAGE_BYTES) {
+        return { ok: false, error: `Reference image #${i + 1} exceeds the 4 MB size limit.` };
+      }
+      const detectedMime = detectStrictImageMimeFromBuffer(buf);
+      if (!detectedMime) {
+        return { ok: false, error: `Reference image #${i + 1} must be a valid PNG, JPEG, or WebP file.` };
+      }
+      items.push({
+        buffer: buf,
+        mime: detectedMime,
+        filename: sanitizeRefFilename(obj.name || obj.galleryFilename, detectedMime, i),
+      });
+      continue;
+    }
+
+    if (typeof obj.dataUrl === 'string' && obj.dataUrl.trim()) {
+      const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\r\n]+)$/i.exec(obj.dataUrl.trim());
+      if (!match) {
+        return { ok: false, error: `Reference image #${i + 1} must be a base64 PNG, JPEG, or WebP data URL.` };
+      }
+      const cleanedB64 = match[2].replace(/\s+/g, '');
+      const estimatedBytes = Math.floor((cleanedB64.length * 3) / 4);
+      if (estimatedBytes === 0 || estimatedBytes > MAX_REF_IMAGE_BYTES + 1024) {
+        return { ok: false, error: `Reference image #${i + 1} exceeds the 4 MB size limit.` };
+      }
+      const buf = Buffer.from(cleanedB64, 'base64');
+      if (buf.byteLength === 0 || buf.byteLength > MAX_REF_IMAGE_BYTES) {
+        return { ok: false, error: `Reference image #${i + 1} exceeds the 4 MB size limit.` };
+      }
+      const detectedMime = detectStrictImageMimeFromBuffer(buf);
+      if (!detectedMime) {
+        return { ok: false, error: `Reference image #${i + 1} does not contain valid PNG, JPEG, or WebP image bytes.` };
+      }
+      items.push({
+        buffer: buf,
+        mime: detectedMime,
+        filename: sanitizeRefFilename(obj.name, detectedMime, i),
+      });
+      continue;
+    }
+
+    return { ok: false, error: `Reference image #${i + 1} is missing image data.` };
+  }
+
+  return { ok: true, items };
+}
+
+async function uploadPrunaReferenceFile(
+  prunaApiKey: string,
+  ref: ParsedReferenceImage,
+  signal: AbortSignal
+): Promise<string> {
+  const form = new FormData();
+  form.append('content', new Blob([new Uint8Array(ref.buffer)], { type: ref.mime }), ref.filename);
+  const uploadResp = await fetch('https://api.pruna.ai/v1/files', {
+    method: 'POST',
+    headers: {
+      apikey: prunaApiKey,
+    },
+    body: form,
+    redirect: 'manual',
+    signal,
+  });
+
+  const json = (await uploadResp.json().catch(() => ({}))) as {
+    id?: string;
+    urls?: { get?: string };
+    error?: string;
+    message?: string;
+  };
+
+  if (!uploadResp.ok) {
+    const msg =
+      (typeof json.error === 'string' && json.error.trim()) ||
+      (typeof json.message === 'string' && json.message.trim()) ||
+      `Pruna AI file upload failed (HTTP ${uploadResp.status}).`;
+    throw new Error(msg.slice(0, 300));
+  }
+
+  const candidateUrl =
+    typeof json.urls?.get === 'string' && json.urls.get
+      ? json.urls.get
+      : typeof json.id === 'string' && /^[a-zA-Z0-9_-]{4,80}$/.test(json.id)
+        ? `https://api.pruna.ai/v1/files/${encodeURIComponent(json.id)}`
+        : '';
+  const safeUrl = validatePrunaUrl(candidateUrl, '/v1/files/');
+  if (!safeUrl) {
+    throw new Error('Pruna AI did not return a valid uploaded file URL.');
+  }
+  return safeUrl.toString();
+}
+
 function buildCloudflareRequest(
   modelDef: CloudflareImageModel,
   params: {
@@ -530,6 +681,7 @@ function buildCloudflareRequest(
     steps: number;
     guidance: number;
     seed?: number;
+    referenceImages?: ParsedReferenceImage[];
   }
 ): { body: string | FormData; headers: Record<string, string> } {
   if (modelDef.inputFormat === 'multipart') {
@@ -541,6 +693,15 @@ function buildCloudflareRequest(
     }
     if (modelDef.supportsSteps) {
       form.append(modelDef.stepsParamName, String(params.steps));
+    }
+    if (modelDef.supportsReferenceImages && params.referenceImages && params.referenceImages.length > 0) {
+      params.referenceImages.forEach((ref, index) => {
+        form.append(
+          `input_image_${index}`,
+          new Blob([new Uint8Array(ref.buffer)], { type: ref.mime }),
+          ref.filename
+        );
+      });
     }
     return { body: form, headers: {} };
   }
@@ -747,8 +908,19 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     return;
   }
 
-  const { model, prompt, negativePrompt, width, height, aspectRatio, steps, guidance, seed, tags } =
-    rawBody as Record<string, unknown>;
+  const {
+    model,
+    prompt,
+    negativePrompt,
+    width,
+    height,
+    aspectRatio,
+    steps,
+    guidance,
+    seed,
+    tags,
+    referenceImages,
+  } = rawBody as Record<string, unknown>;
   const safeTags = normalizeGalleryTags(tags);
 
   if (typeof model !== 'string' || !Object.prototype.hasOwnProperty.call(CLOUDFLARE_MODEL_MAP, model)) {
@@ -795,6 +967,18 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     safeSeed = parsedSeed;
   }
 
+  const maxRefImages = modelDef.supportsReferenceImages ? (modelDef.maxReferenceImages ?? 0) : 0;
+  const parsedRefsResult = parseReferenceImages(referenceImages, maxRefImages);
+  if (parsedRefsResult.ok === false) {
+    res.status(400).json({ error: parsedRefsResult.error });
+    return;
+  }
+  const parsedRefs = parsedRefsResult.items;
+  if (modelDef.requiresReferenceImages && parsedRefs.length === 0) {
+    res.status(400).json({ error: `${modelDef.name} requires at least 1 reference image.` });
+    return;
+  }
+
   if (isPruna) {
     const prunaApiKey = getPrunaApiKey();
     if (!prunaApiKey) {
@@ -808,6 +992,9 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Invalid Pruna AI model identifier.' });
       return;
     }
+
+    const effectivePrunaModel =
+      parsedRefs.length > 0 && modelDef.apiModel === 'p-image' ? 'p-image-edit' : modelDef.apiModel;
 
     const inputPayload: Record<string, unknown> = { prompt: cleanPrompt };
     const normalizedRatio = typeof aspectRatio === 'string' ? aspectRatio.trim() : '';
@@ -833,12 +1020,21 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     const startedAt = Date.now();
 
     try {
+      if (parsedRefs.length > 0) {
+        const uploadedUrls: string[] = [];
+        for (const ref of parsedRefs) {
+          const uploadedUrl = await uploadPrunaReferenceFile(prunaApiKey, ref, controller.signal);
+          uploadedUrls.push(uploadedUrl);
+        }
+        inputPayload.images = uploadedUrls;
+      }
+
       const prunaResp = await fetch('https://api.pruna.ai/v1/predictions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           apikey: prunaApiKey,
-          Model: modelDef.apiModel,
+          Model: effectivePrunaModel,
           'Try-Sync': 'true',
         },
         body: JSON.stringify({ input: inputPayload }),
@@ -991,6 +1187,7 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
     steps: safeSteps,
     guidance: safeGuidance,
     seed: safeSeed,
+    referenceImages: parsedRefs,
   });
 
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
@@ -1138,7 +1335,18 @@ cloudflareRouter.post('/generate', async (req: Request, res: Response) => {
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  const generateJsonParser = express.json({ limit: MAX_GENERATE_BODY_LIMIT });
+  app.use((req, res, next) => {
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/cloudflare/generate' || req.path === `${BASE_PATH}/api/cloudflare/generate`)
+    ) {
+      generateJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   // Mount proxy under both root /api and Vite base path /imageblocks/api
   app.use('/api/cloudflare', cloudflareRouter);
