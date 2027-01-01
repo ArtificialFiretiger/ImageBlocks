@@ -12,6 +12,7 @@ import { SetsGenerator } from './components/SetsGenerator';
 import { CostumesGenerator } from './components/CostumesGenerator';
 import { CharacterSheetGenerator } from './components/CharacterSheetGenerator';
 import { PropGenerator } from './components/PropGenerator';
+import { LoopGenerator } from './components/LoopGenerator';
 import { CloudflareStudio } from './components/CloudflareStudio';
 import { FolderGallery } from './components/FolderGallery';
 import { ImageGenGateModal } from './components/ImageGenGateModal';
@@ -42,7 +43,7 @@ import {
   type ReferenceImageItem,
 } from './services/cloudflare';
 import { formatPromptForCopy } from './services/textUtils';
-import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard, Shirt, ScanFace, Wrench } from 'lucide-react';
+import { Menu, Layout, UserCircle, Moon, Mountain, Rabbit, Rocket, Navigation, Shield, Copy, X, Cloud, FolderOpen, Lock, Clapperboard, Shirt, ScanFace, Wrench, Repeat } from 'lucide-react';
 
 const App: React.FC = () => {
   const [blocks, setBlocks] = useState<PromptBlock[]>([]);
@@ -173,95 +174,121 @@ const App: React.FC = () => {
     setCfSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleGenerateImage = useCallback(async () => {
-    if (!imageGenUnlocked) {
-      handleOpenEnableImageGen();
-      return;
-    }
-    const cleanPrompt = formatPromptForCopy(prompt);
-    if (!cleanPrompt || isGeneratingImage) return;
-    setIsGeneratingImage(true);
-    setGenerationError(null);
-    try {
-      const parsedSeed = cfSettings.seed.trim() !== '' ? Number(cfSettings.seed) : undefined;
-      const parsedTags = parseTagInput(cfSettings.tags);
-      const matchedPreset = CLOUDFLARE_RESOLUTION_PRESETS.find(
-        (p) => p.width === cfSettings.width && p.height === cfSettings.height
-      );
-      const selectedModelDef = cfModels.find((m) => m.id === cfSettings.selectedModelId);
-      const supportsRefs = Boolean(selectedModelDef?.supportsReferenceImages);
-      const maxRefs = selectedModelDef?.maxReferenceImages ?? 0;
-
-      if (supportsRefs && selectedModelDef?.requiresReferenceImages && referenceImages.length === 0) {
-        setGenerationError(`${selectedModelDef.name} requires at least 1 reference image.`);
-        setIsGeneratingImage(false);
-        return;
+  const handleGenerateWithPrompt = useCallback(
+    async ({
+      prompt: rawPrompt,
+      extraTags,
+    }: {
+      prompt: string;
+      extraTags?: string[];
+    }): Promise<{ image: GeneratedImage | null; error?: string; locked?: boolean }> => {
+      if (!imageGenUnlocked) {
+        handleOpenEnableImageGen();
+        return { image: null, error: 'Image generation is locked.', locked: true };
       }
-      if (supportsRefs && referenceImages.length > maxRefs) {
-        setGenerationError(`${selectedModelDef?.name || 'Selected model'} supports at most ${maxRefs} reference images.`);
-        setIsGeneratingImage(false);
-        return;
+      const cleanPrompt = formatPromptForCopy(rawPrompt);
+      if (!cleanPrompt) {
+        return { image: null, error: 'Prompt is empty.' };
       }
+      setIsGeneratingImage(true);
+      setGenerationError(null);
+      try {
+        const parsedSeed = cfSettings.seed.trim() !== '' ? Number(cfSettings.seed) : undefined;
+        const baseTags = parseTagInput(cfSettings.tags);
+        const mergedTagSet = new Map<string, string>();
+        for (const t of [...baseTags, ...(extraTags || [])]) {
+          const clean = t.trim();
+          if (!clean) continue;
+          const key = clean.toLowerCase();
+          if (!mergedTagSet.has(key)) mergedTagSet.set(key, clean);
+        }
+        const parsedTags = Array.from(mergedTagSet.values());
+        const matchedPreset = CLOUDFLARE_RESOLUTION_PRESETS.find(
+          (p) => p.width === cfSettings.width && p.height === cfSettings.height
+        );
+        const selectedModelDef = cfModels.find((m) => m.id === cfSettings.selectedModelId);
+        const supportsRefs = Boolean(selectedModelDef?.supportsReferenceImages);
+        const maxRefs = selectedModelDef?.maxReferenceImages ?? 0;
 
-      const refPayloads =
-        supportsRefs && referenceImages.length > 0
-          ? referenceImages.map((ref) =>
-              ref.galleryFilename
-                ? { galleryFilename: ref.galleryFilename, name: ref.name }
-                : { dataUrl: ref.dataUrl, name: ref.name }
-            )
-          : undefined;
+        if (supportsRefs && selectedModelDef?.requiresReferenceImages && referenceImages.length === 0) {
+          const msg = `${selectedModelDef.name} requires at least 1 reference image.`;
+          setGenerationError(msg);
+          return { image: null, error: msg };
+        }
+        if (supportsRefs && referenceImages.length > maxRefs) {
+          const msg = `${selectedModelDef?.name || 'Selected model'} supports at most ${maxRefs} reference images.`;
+          setGenerationError(msg);
+          return { image: null, error: msg };
+        }
 
-      const result = await generateCloudflareImage({
-        model: cfSettings.selectedModelId,
-        prompt: cleanPrompt,
-        negativePrompt: cfSettings.negativePrompt.trim() || undefined,
-        width: cfSettings.width,
-        height: cfSettings.height,
-        aspectRatio: matchedPreset?.ratio,
-        steps: cfSettings.steps,
-        guidance: cfSettings.guidance,
-        seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
-        tags: parsedTags.length > 0 ? parsedTags : undefined,
-        referenceImages: refPayloads,
-      });
-      const resolvedTags =
-        result.galleryItem?.tags && result.galleryItem.tags.length > 0
-          ? result.galleryItem.tags
-          : parsedTags.length > 0
-            ? parsedTags
+        const refPayloads =
+          supportsRefs && referenceImages.length > 0
+            ? referenceImages.map((ref) =>
+                ref.galleryFilename
+                  ? { galleryFilename: ref.galleryFilename, name: ref.name }
+                  : { dataUrl: ref.dataUrl, name: ref.name }
+              )
             : undefined;
-      const item: GeneratedImage = {
-        url: result.imageUrl,
-        prompt: cleanPrompt,
-        timestamp: Date.now(),
-        model: result.model,
-        modelName: result.modelName,
-        width: result.width,
-        height: result.height,
-        seed: result.seed,
-        durationMs: result.durationMs,
-        tags: resolvedTags,
-      };
-      setGeneratedImages((prev) => [item, ...prev].slice(0, 24));
-      if (result.galleryItem) {
-        const savedItem = result.galleryItem;
-        setGalleryItems((prev) => [savedItem, ...prev.filter((g) => g.filename !== savedItem.filename)]);
-      } else {
-        loadFolderGallery();
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Image generation failed.';
-      if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
-        handleDisableImageGen();
-        setIsGateModalOpen(true);
-      } else {
+
+        const result = await generateCloudflareImage({
+          model: cfSettings.selectedModelId,
+          prompt: cleanPrompt,
+          negativePrompt: cfSettings.negativePrompt.trim() || undefined,
+          width: cfSettings.width,
+          height: cfSettings.height,
+          aspectRatio: matchedPreset?.ratio,
+          steps: cfSettings.steps,
+          guidance: cfSettings.guidance,
+          seed: parsedSeed !== undefined && Number.isInteger(parsedSeed) ? parsedSeed : undefined,
+          tags: parsedTags.length > 0 ? parsedTags : undefined,
+          referenceImages: refPayloads,
+        });
+        const resolvedTags =
+          result.galleryItem?.tags && result.galleryItem.tags.length > 0
+            ? result.galleryItem.tags
+            : parsedTags.length > 0
+              ? parsedTags
+              : undefined;
+        const item: GeneratedImage = {
+          url: result.imageUrl,
+          prompt: cleanPrompt,
+          timestamp: Date.now(),
+          model: result.model,
+          modelName: result.modelName,
+          width: result.width,
+          height: result.height,
+          seed: result.seed,
+          durationMs: result.durationMs,
+          tags: resolvedTags,
+        };
+        setGeneratedImages((prev) => [item, ...prev].slice(0, 24));
+        if (result.galleryItem) {
+          const savedItem = result.galleryItem;
+          setGalleryItems((prev) => [savedItem, ...prev.filter((g) => g.filename !== savedItem.filename)]);
+        } else {
+          loadFolderGallery();
+        }
+        return { image: item };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Image generation failed.';
+        if (msg.toLowerCase().includes('locked') || msg.toLowerCase().includes('unlock')) {
+          handleDisableImageGen();
+          setIsGateModalOpen(true);
+          return { image: null, error: msg, locked: true };
+        }
         setGenerationError(msg);
+        return { image: null, error: msg };
+      } finally {
+        setIsGeneratingImage(false);
       }
-    } finally {
-      setIsGeneratingImage(false);
-    }
-  }, [imageGenUnlocked, handleOpenEnableImageGen, prompt, isGeneratingImage, cfModels, cfSettings, referenceImages, loadFolderGallery, handleDisableImageGen]);
+    },
+    [imageGenUnlocked, handleOpenEnableImageGen, cfModels, cfSettings, referenceImages, loadFolderGallery, handleDisableImageGen]
+  );
+
+  const handleGenerateImage = useCallback(async () => {
+    if (isGeneratingImage) return;
+    await handleGenerateWithPrompt({ prompt });
+  }, [isGeneratingImage, handleGenerateWithPrompt, prompt]);
 
   useEffect(() => {
     setGalleryError(null);
@@ -521,6 +548,16 @@ const App: React.FC = () => {
                 </button>
               </div>
               <button
+                onClick={() => setViewMode(ViewMode.LOOP_GEN)}
+                className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-[10px] uppercase font-bold tracking-widest transition-all ${
+                  viewMode === ViewMode.LOOP_GEN
+                    ? 'bg-violet-600 text-white shadow-lg shadow-violet-600/20'
+                    : 'text-violet-300/90 hover:text-white bg-violet-950/30 hover:bg-violet-900/40 border border-violet-500/20'
+                }`}
+              >
+                <Repeat size={14} /> Loop Batch
+              </button>
+              <button
                 onClick={() => {
                   setViewMode(ViewMode.FOLDER_GALLERY);
                   loadFolderGallery();
@@ -701,6 +738,27 @@ const App: React.FC = () => {
             onOpenInEditor={(text) => {
               setPrompt(formatPromptForCopy(text));
               setViewMode(ViewMode.EDITOR);
+            }}
+          />
+        ) : viewMode === ViewMode.LOOP_GEN ? (
+          <LoopGenerator
+            imageGenUnlocked={imageGenUnlocked}
+            onRequestEnableImageGen={handleOpenEnableImageGen}
+            models={cfModels}
+            providerStatuses={providerStatuses}
+            settings={cfSettings}
+            onSelectModel={handleSelectCloudflareModel}
+            onUpdateSettings={handleUpdateCloudflareSettings}
+            referenceImages={referenceImages}
+            onGenerateWithPrompt={handleGenerateWithPrompt}
+            onPromptChange={handleExternalPromptGenerated}
+            onUsePromptInEditor={(text) => {
+              setPrompt(formatPromptForCopy(text));
+              setViewMode(ViewMode.EDITOR);
+            }}
+            onOpenFolderGallery={() => {
+              setViewMode(ViewMode.FOLDER_GALLERY);
+              loadFolderGallery();
             }}
           />
         ) : (

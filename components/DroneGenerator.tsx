@@ -127,6 +127,33 @@ const ENHANCERS = [
   'Ray-traced reflections', 'High dynamic range'
 ];
 
+export function randomizeDronePrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const focus = getRandom(SUGGESTIONS.focus);
+  const movement = getRandom(SUGGESTIONS.movements);
+  const altitude = getRandom(SUGGESTIONS.altitudes);
+  const atmosphere = getRandom(SUGGESTIONS.atmospheres);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `FOCUS: ${cleanSpaces(focus)}`,
+    `MOVEMENT: ${cleanSpaces(movement)}`,
+    `ALTITUDE: ${cleanSpaces(altitude)}`,
+    `ATMOSPHERE: ${cleanSpaces(atmosphere)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: focus,
+    tags: ['drone'],
+  };
+}
+
 export const DroneGenerator: React.FC<DroneGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     focus: '',

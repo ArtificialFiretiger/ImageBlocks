@@ -64,6 +64,33 @@ const ENHANCERS = [
   'perfect anatomical accuracy', 'award-winning portrait composition'
 ];
 
+export function randomizeMarvelPrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const character = getRandom(SUGGESTIONS.characters);
+  const task = getRandom(SUGGESTIONS.tasks);
+  const environment = getRandom(SUGGESTIONS.environments);
+  const atmosphere = getRandom(SUGGESTIONS.atmospheres);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `CHARACTER: ${cleanSpaces(character)}`,
+    `TASK: ${cleanSpaces(task)}`,
+    `ENVIRONMENT: ${cleanSpaces(environment)}`,
+    `ATMOSPHERE: ${cleanSpaces(atmosphere)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: character,
+    tags: ['marvel'],
+  };
+}
+
 export const MarvelGenerator: React.FC<MarvelGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     character: '',

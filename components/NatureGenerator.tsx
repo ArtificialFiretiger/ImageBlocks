@@ -195,6 +195,34 @@ const ENHANCERS = [
   'intricate fur and feather detail', 'professional color grading'
 ];
 
+export function randomizeNaturePrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const group = getRandom(ECOLOGICAL_GROUPS);
+  const species = getRandom(group.species);
+  const behavior = getRandom(group.behaviors);
+  const habitat = getRandom(group.habitats);
+  const lighting = getRandom(LIGHTING_SUGGESTIONS);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `SPECIES: ${cleanSpaces(species)}`,
+    `BEHAVIOR: ${cleanSpaces(behavior)}`,
+    `HABITAT: ${cleanSpaces(habitat)}`,
+    `LIGHTING: ${cleanSpaces(lighting)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: species.split(' (')[0],
+    tags: ['nature'],
+  };
+}
+
 export const NatureGenerator: React.FC<NatureGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     species: '',

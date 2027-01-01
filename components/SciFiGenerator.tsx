@@ -75,6 +75,34 @@ const ENHANCERS = [
     'Perfect composition', 'Hyper-realistic textures', 'Professional color grading'
 ];
 
+export function randomizeSciFiPrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const numSubjects = Math.floor(Math.random() * 3) + 1;
+  const subjects = pickN(SUGGESTIONS.subjects, numSubjects);
+  const action = getRandom(SUGGESTIONS.actions);
+  const environment = getRandom(SUGGESTIONS.environments);
+  const vibe = getRandom(SUGGESTIONS.vibes);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `SUBJECT: ${cleanSpaces(subjects.join(', '))}`,
+    `ACTION: ${cleanSpaces(action)}`,
+    `ENVIRONMENT: ${cleanSpaces(environment)}`,
+    `VIBE: ${cleanSpaces(vibe)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: subjects[0],
+    tags: ['sci-fi'],
+  };
+}
+
 export const SciFiGenerator: React.FC<SciFiGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     subject: '',

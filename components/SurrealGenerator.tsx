@@ -175,6 +175,34 @@ const ENHANCERS = [
   'ray-traced reflections', 'painterly realism', 'cinematic color grading', 'shallow depth of field'
 ];
 
+export function randomizeSurrealPrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const numSubjects = Math.floor(Math.random() * 3) + 1;
+  const subjects = pickN(SUGGESTIONS.subjects, numSubjects);
+  const transformation = getRandom(SUGGESTIONS.transformations);
+  const environment = getRandom(SUGGESTIONS.environments);
+  const tone = getRandom(SUGGESTIONS.tones);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `SUBJECT: ${cleanSpaces(subjects.join(', '))}`,
+    `TRANSFORMATION: ${cleanSpaces(transformation)}`,
+    `ENVIRONMENT: ${cleanSpaces(environment)}`,
+    `TONE: ${cleanSpaces(tone)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: subjects[0],
+    tags: ['surrealism'],
+  };
+}
+
 export const SurrealGenerator: React.FC<SurrealGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     subject: '',

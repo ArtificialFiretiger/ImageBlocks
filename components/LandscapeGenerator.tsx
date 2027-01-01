@@ -65,6 +65,34 @@ const ENHANCERS = [
   'masterpiece composition', 'fine-grain detail', 'high dynamic range'
 ];
 
+export function randomizeLandscapePrompt(): { prompt: string; summary: string; tags: string[] } {
+  const getRandom = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const pickN = <T,>(arr: T[], n: number): T[] => {
+    const shuffled = [...arr].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, Math.min(n, arr.length));
+  };
+  const numEnvironments = Math.floor(Math.random() * 2) + 1;
+  const envs = pickN(SUGGESTIONS.environments, numEnvironments);
+  const biome = getRandom(SUGGESTIONS.biomes);
+  const atmosphere = getRandom(SUGGESTIONS.atmospheres);
+  const tone = getRandom(SUGGESTIONS.tones);
+  const modifiers = pickN(MODIFIERS, 4);
+  const enhancers = pickN(ENHANCERS, 3);
+  const parts = [
+    `ENVIRONMENT: ${cleanSpaces(envs.join(', '))}`,
+    `BIOME: ${cleanSpaces(biome)}`,
+    `ATMOSPHERE: ${cleanSpaces(atmosphere)}`,
+    `TONE: ${cleanSpaces(tone)}`,
+    `MODIFIERS: ${modifiers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+    `ENHANCERS: ${enhancers.map(cleanSpaces).filter(Boolean).join(', ')}`,
+  ];
+  return {
+    prompt: formatPromptForCopy(cleanSpaces(parts.join(' - '))),
+    summary: envs[0],
+    tags: ['landscape'],
+  };
+}
+
 export const LandscapeGenerator: React.FC<LandscapeGeneratorProps> = ({ onSaveBlock, onPromptChange }) => {
   const [inputs, setInputs] = useState({
     environment: '',
